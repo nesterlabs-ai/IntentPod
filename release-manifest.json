@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "sourceRevision": "b8d5e8ab4481012607d281fe4b47e6f9a5128747",
   "sourceSnapshot": "working-tree bytes identified by hashes; no Git history included",
-  "buildId": "97217385d55255db8bcb7d48abf6265010b04e7558756b039f9518beea5fee89",
+  "buildId": "d0f13b7176c2d2b79a567cb1b55e0d04566c9dee9844a38e70744e8976fa8cf1",
   "files": [
     {
       "path": ".dockerignore",
@@ -43,8 +43,8 @@
     },
     {
       "path": "CONTRIBUTING.md",
-      "sha256": "970ca062c8b7d212c5660a82561b2689cc4ad54592c6ff70bd0b28386b7e3167",
-      "bytes": 2807,
+      "sha256": "b67807dd793d575b117a6a3a03675c394f33cae9e17262c45c8e1edb0c94bf4a",
+      "bytes": 4905,
       "mode": 420
     },
     {

@@ -1,5 +1,36 @@
 # Contributing to IntentPod
 
+## Find something to contribute
+
+Browse [open issues](https://github.com/nesterlabs-ai/IntentPod/issues). You can also start with a problem you encountered. For example:
+
+- **Improve a setup instruction.** Try the [install guide](README.md#install) on a fresh machine. If a step is unclear, send a docs change with the command or screen label that helped you finish.
+- **Add a knowledge-base test.** Use two fictional policy documents that give different answers to the same question. Show what a member sees today and what you would expect them to see. Existing examples are in the [memory tests](packages/memory/test/memory.test.ts).
+- **Report a bug or propose a feature.** [Open an issue](https://github.com/nesterlabs-ai/IntentPod/issues/new) and describe what you were trying to do. For a bug, include your environment, the smallest steps that reproduce it, and the expected and actual results. For a feature, give an example of the workflow it would improve. For security reports, follow [the private reporting guide](SECURITY.md).
+
+## Submit a pull request
+
+1. [Fork IntentPod](https://github.com/nesterlabs-ai/IntentPod/fork) to your GitHub account. From your fork’s **Code** menu, copy its clone URL. Replace `YOUR-GITHUB-USERNAME` below with your account name.
+
+   ```sh
+   git clone https://github.com/YOUR-GITHUB-USERNAME/IntentPod.git
+   cd IntentPod
+   git switch -c improve-install-guide
+   ```
+
+2. Make one focused change. For documentation, run `npm run test:docs` and check any instructions you edited. For code, use the development checks below.
+3. Commit the files you changed and push your branch. For a README edit, for example:
+
+   ```sh
+   git add README.md
+   git commit -m "docs: clarify the first install step"
+   git push -u origin improve-install-guide
+   ```
+
+4. On your fork, choose **Compare & pull request**. Set the base to `nesterlabs-ai/IntentPod` on `main` and the head to your branch. Describe the problem, what changed, and how you checked it. Link the issue if there is one. Push follow-up commits to the same branch during review.
+
+## Local development
+
 Use Node.js 22 or newer, Python 3 for source-test fixtures, and npm workspaces.
 Docker is needed for PostgreSQL, installation and isolated-worker integration
 checks. Start with [architecture](docs/ARCHITECTURE.md). The [human README](README.md)
