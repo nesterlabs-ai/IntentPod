@@ -10,24 +10,11 @@ Browse [open issues](https://github.com/nesterlabs-ai/IntentPod/issues). You can
 
 ## Submit a pull request
 
-1. [Fork IntentPod](https://github.com/nesterlabs-ai/IntentPod/fork) to your GitHub account. From your fork’s **Code** menu, copy its clone URL. Replace `YOUR-GITHUB-USERNAME` below with your account name.
-
-   ```sh
-   git clone https://github.com/YOUR-GITHUB-USERNAME/IntentPod.git
-   cd IntentPod
-   git switch -c improve-install-guide
-   ```
-
-2. Make one focused change. For documentation, run `npm run test:docs` and check any instructions you edited. For code, use the development checks below.
-3. Commit the files you changed and push your branch. For a README edit, for example:
-
-   ```sh
-   git add README.md
-   git commit -m "docs: clarify the first install step"
-   git push -u origin improve-install-guide
-   ```
-
-4. On your fork, choose **Compare & pull request**. Set the base to `nesterlabs-ai/IntentPod` on `main` and the head to your branch. Describe the problem, what changed, and how you checked it. Link the issue if there is one. Push follow-up commits to the same branch during review.
+1. [Fork IntentPod](https://github.com/nesterlabs-ai/IntentPod/fork) to your GitHub account and clone your fork using the URL in its **Code** menu.
+2. Create a branch from `main`. Choose a short name that describes your change.
+3. Make your change and test it. For documentation, run `npm run test:docs` and check any instructions you edited. For code, follow the local development steps below.
+4. Commit your changes and push the branch to your fork.
+5. On GitHub, open a pull request from your branch into `nesterlabs-ai/IntentPod`’s `main` branch. Explain what changed, why, and how you tested it. Link a related issue if there is one. You can push further commits to the same branch during review.
 
 ## Local development
 
