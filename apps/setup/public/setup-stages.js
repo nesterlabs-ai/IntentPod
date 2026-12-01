@@ -7,7 +7,7 @@ export const JOURNEY_STAGES=[
  ['boards','Included project board'],
  ['meetings','Set up NesterAI meetings'],
  ['invitation','Set up meeting email'],
- ['integrations','Optional team integrations'],
+ ['integrations','Chat and notifications'],
  ['verify','Verify and create a project']
 ]
 export const SETUP_STAGES=[...JOURNEY_STAGES.map(([id])=>id),'complete']

@@ -18,12 +18,17 @@ export function parseServiceStatus(raw){
   return{id:row.Service,name:SERVICE_NAMES[row.Service]??row.Service,state:completed?'completed':String(row.State??'unknown'),health:String(row.Health??''),running,ready:running||completed}
  })
 }
-export const projectIdentity=project=>createHash('sha256').update(JSON.stringify({id:project.id,board:project.board,repository:project.repository,profile:project.execution?.profile??'sarah'})).digest('hex')
+const identityFields=project=>({id:project.id,board:project.board,repository:project.repository,profile:project.execution?.profile??'sarah'})
+const sortedKeys=value=>Array.isArray(value)?value.map(sortedKeys):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,sortedKeys(value[key])])):value
+// Key order is not identity: the project registry may be rewritten with the same values in another order.
+export const projectIdentity=project=>createHash('sha256').update(JSON.stringify(sortedKeys(identityFields(project)))).digest('hex')
+// Records saved before identities ignored key order; accepted only while the registry keeps that order.
+const legacyProjectIdentity=project=>createHash('sha256').update(JSON.stringify(identityFields(project))).digest('hex')
 export async function projectSetupState(directory,projects){
  return Object.fromEntries(await Promise.all(projects.map(async project=>{
   if(!/^[A-Za-z0-9_-]{1,80}$/.test(project.id))return[project.id,{status:'pending'}]
   let saved;try{saved=JSON.parse(await readFile(join(directory,'projects',project.id,'setup.json'),'utf8'))}catch{}
-  return[project.id,saved?.identity===projectIdentity(project)?saved:{status:'pending',projectId:project.id,knowledgeScope:project.id}]
+  return[project.id,saved&&[projectIdentity(project),legacyProjectIdentity(project)].includes(saved.identity)?saved:{status:'pending',projectId:project.id,knowledgeScope:project.id}]
  })))
 }
 export async function prepareProjectKnowledge(directory,project){

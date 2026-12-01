@@ -22,7 +22,7 @@ const call=(path,method='GET')=>new Promise((resolve,reject)=>{
     const parts=[];res.on('data',part=>parts.push(part));res.on('end',()=>resolve({status:res.statusCode,headers:res.headers,body:Buffer.concat(parts)}));res.on('error',reject)
   });req.on('error',reject);req.end()
 })
-const assets=[['theme.css',/^text\/css(?:;|$)/],['wordmark.svg',/^image\/svg\+xml(?:;|$)/],['trace.svg',/^image\/svg\+xml(?:;|$)/],['favicon.svg',/^image\/svg\+xml(?:;|$)/],['dm-sans.ttf',/^font\/ttf(?:;|$)/],['DM-Sans-OFL.txt',/^text\/plain(?:;|$)/],['inter.woff2',/^font\/woff2(?:;|$)/],['Inter-OFL.txt',/^text\/plain(?:;|$)/],['jakarta.woff2',/^font\/woff2(?:;|$)/],['OFL.txt',/^text\/plain(?:;|$)/]]
+const assets=[['theme.css',/^text\/css(?:;|$)/],['wordmark.svg',/^image\/svg\+xml(?:;|$)/],['trace.svg',/^image\/svg\+xml(?:;|$)/],['favicon.svg',/^image\/svg\+xml(?:;|$)/],['instrument-sans.woff2',/^font\/woff2(?:;|$)/],['instrument-sans-ext.woff2',/^font\/woff2(?:;|$)/],['Instrument-Sans-OFL.txt',/^text\/plain(?:;|$)/],['ibm-plex-mono-400.woff2',/^font\/woff2(?:;|$)/],['ibm-plex-mono-500.woff2',/^font\/woff2(?:;|$)/],['IBM-Plex-Mono-OFL.txt',/^text\/plain(?:;|$)/],['dm-sans.ttf',/^font\/ttf(?:;|$)/],['DM-Sans-OFL.txt',/^text\/plain(?:;|$)/],['inter.woff2',/^font\/woff2(?:;|$)/],['Inter-OFL.txt',/^text\/plain(?:;|$)/],['jakarta.woff2',/^font\/woff2(?:;|$)/],['OFL.txt',/^text\/plain(?:;|$)/]]
 
 test('each public brand asset is served with its correct MIME type and a nonempty response',async()=>{
   for(const [name,mime]of assets){const response=await call(`/brand/${name}`);assert.equal(response.status,200,name);assert.match(response.headers['content-type'],mime,name);assert.ok(response.body.length>0,name)}

@@ -11,7 +11,9 @@ The NesterAI application and its new delivery integrations use the root MIT lice
 | npm and Python dependencies | Installed using the committed lockfile or the pinned Hermes distribution | Each installed dependency retains its own package license and notices |
 | Lucide info icon | Pinned 0.468.0 info.svg bundled with the setup interface | ISC, with Feather MIT portions; [license copy](licenses/LUCIDE-LICENSE.txt) |
 | Plus Jakarta Sans | Legacy self-hosted font asset | SIL Open Font License 1.1; [copyright and license](tools/brand/public/OFL.txt) |
-| DM Sans | Shared self-hosted UI font for the setup console and member portal | SIL Open Font License 1.1. [Font source](https://github.com/google/fonts/tree/main/ofl/dmsans) and [bundled license](tools/brand/public/DM-Sans-OFL.txt) |
+| Instrument Sans 5.3.0 (Fontsource build) | Shared self-hosted text and heading font for the setup console and member portal | SIL Open Font License 1.1. [Font source](https://github.com/Instrument/instrument-sans) and [bundled license](tools/brand/public/Instrument-Sans-OFL.txt) |
+| IBM Plex Mono 5.3.0 (Fontsource build) | Shared self-hosted label and code font for the setup console and member portal | SIL Open Font License 1.1. [Font source](https://github.com/IBM/plex) and [bundled license](tools/brand/public/IBM-Plex-Mono-OFL.txt) |
+| DM Sans | Legacy self-hosted font asset | SIL Open Font License 1.1. [Font source](https://github.com/google/fonts/tree/main/ofl/dmsans) and [bundled license](tools/brand/public/DM-Sans-OFL.txt) |
 | Inter 4.1 | Legacy self-hosted font asset | SIL Open Font License 1.1. [Upstream release](https://github.com/rsms/inter/releases/tag/v4.1) and [bundled license](tools/brand/public/Inter-OFL.txt) |
 
 The setup and member interfaces use IntentPod's original wordmark and favicon, with the existing Nester Labs visual palette. These brand assets identify the project; the application license does not grant trademark rights or imply endorsement of third-party distributions.

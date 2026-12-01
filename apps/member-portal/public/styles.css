@@ -779,3 +779,8 @@ a.kn-suggestion { text-decoration:none; display:inline-flex; align-items:center;
       .prior-card { padding:14px; }
   .prior-actions .button { flex:1 1 100%; }
 }
+
+/* Unread project updates in chat. */
+.sidebar nav a .nav-dot { margin-left:auto; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--accent, #2457d6); color:#fff; font-size:11px; font-weight:600; line-height:18px; text-align:center; }
+.chat-update { font-weight:var(--weight-semibold, 600); }
+.kn-msg.notice-msg .kn-bubble { border-left:3px solid var(--accent, #2457d6); }

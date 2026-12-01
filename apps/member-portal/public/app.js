@@ -1,6 +1,6 @@
 import {renderWorkspace,taskStatus} from './workspace.js'
 import {renderFirstUse} from './first-use.js'
-import {chatAvailable,renderAssistantChat} from './chat.js'
+import {chatAvailable,renderAssistantChat,unseenUpdates} from './chat.js'
 import {renderFeatureWorkflow,renderMeasurementForms,submitWorkflow} from './workflow.js'
 import { renderApprovalGates, renderDeliveryMeasures,renderProjectKnowledge, renderTeamOperation, submitTeamOperation, submitWikiOperation } from './delivery.js'
 export const TRANSCRIPT_LIMIT = 256 * 1024
@@ -345,6 +345,11 @@ function paint(model) { const settings=document.getElementById('workspace-settin
   const key=item.hash.slice(1)
   item.hidden=!pageAvailable(model,key)
   if(key===page)item.setAttribute('aria-current','page');else item.removeAttribute('aria-current')
+  if(key==='chat'){
+   const count=page==='chat'?0:unseenUpdates(model);let dot=item.querySelector('.nav-dot')
+   if(count&&!dot){dot=document.createElement('span');dot.className='nav-dot';item.append(dot)}
+   if(dot){if(count)dot.textContent=String(Math.min(count,9))+(count>9?'+':''),dot.setAttribute('aria-label',count===1?'1 new update':count+' new updates');else dot.remove()}
+  }
  }
  const enabled=model.capabilities.enabled;for(const element of document.querySelectorAll('.sidebar-footer [data-pod-capability]'))element.hidden=!!enabled&&!enabled.includes(element.dataset.podCapability) }
 function toast(message, tone = 'success') {
@@ -368,13 +373,35 @@ async function askKnowledge(question,scope,followUp=false){
   const result=await api(`/projects/${encodeURIComponent(projectId)}/answer`,{method:'POST',body:{question}})
   add({role:'project',question,projectId,projectName,result})
 }
+const chatSeenKey=()=>'intentpod-chat-seen:'+(controller.getState().member?.email??'')
+function readChatSeen(){try{return localStorage.getItem(chatSeenKey())??''}catch{return ''}}
+/** Marks updates as read once the member is looking at the chat. */
+function markChatSeen(){
+  const chat=controller.getState().chat,latest=chat?.entries?.at(-1)?.at
+  if(!latest||document.getElementById('member-app')?.dataset.page!=='chat'||document.visibilityState!=='visible'||chat.seenAt>=latest)return
+  try{localStorage.setItem(chatSeenKey(),latest)}catch{}
+  controller.update({chat:{...chat,seenAt:latest}})
+}
 /** Loads the member's assistant conversation once; later turns append locally. */
 async function loadChat(){
   const chat=controller.getState().chat
-  if(chat?.loaded!==undefined)return
-  controller.update({chat:{entries:[],loaded:false}})
-  try{const result=await api('/chat');controller.update({chat:{entries:result.entries??[],loaded:true}})}
-  catch(error){controller.update({chat:{entries:[],loaded:true,error:error.message}})}
+  if(chat?.loaded!==undefined){markChatSeen();return}
+  controller.update({chat:{entries:[],loaded:false,seenAt:readChatSeen()}})
+  try{const result=await api('/chat');controller.update({chat:{...controller.getState().chat,entries:result.entries??[],loaded:true}})}
+  catch(error){controller.update({chat:{...controller.getState().chat,entries:[],loaded:true,error:error.message}})}
+  markChatSeen()
+}
+/** Picks up project updates and Sarah's questions without disturbing a message in progress. */
+async function refreshChat(){
+  const before=controller.getState().chat
+  if(!chatAvailable(controller.getState())||before?.pending||before?.loaded===false)return
+  try{
+    const result=await api('/chat'),current=controller.getState().chat??{loaded:true,seenAt:readChatSeen()}
+    if(current.pending)return
+    const entries=result.entries??[]
+    if(JSON.stringify(entries)!==JSON.stringify(current.entries??[]))controller.update({chat:{...current,entries,loaded:true,error:''}})
+    markChatSeen()
+  }catch{ /* The next refresh or the member's next message reports problems. */ }
 }
 /** Sends a message or an offered action; the open project is passed as context, never as authority. */
 async function sendChat({text,action,label}){
@@ -437,12 +464,18 @@ async function initialize() {
     const fragment = new URLSearchParams(location.hash.slice(1)), inviteToken = fragment.get('invite')
     const telegramCode=fragment.get('telegram')
     if(telegramCode&&/^[a-f0-9]{40}$/.test(telegramCode)){try{sessionStorage.setItem('intentpod-telegram-link',JSON.stringify({code:telegramCode,expiresAt:Date.now()+15*60*1000}))}catch{}history.replaceState(null,'',location.pathname+location.search)}
-    if (inviteToken) history.replaceState(null, '', location.pathname + location.search)
+    // An invitation link may name the page to open next, such as setup's project chat link.
+    if (inviteToken) { const next = fragment.get('next'); history.replaceState(null, '', location.pathname + location.search + (['chat','board','knowledge','overview'].includes(next) ? '#' + next : '')) }
     const session = await api('/session', inviteToken ? { method: 'POST', body: { inviteToken } } : {})
     csrfToken = session.csrfToken
     controller = createMemberController({ request: api, onChange: paint })
     try { if(localStorage.getItem('intentpod-task-layout')==='list')controller.update({taskLayout:'list'}) } catch {}
     await controller.refresh()
+    // Updates arrive in chat on their own, so check while the page is visible: often in chat, less often elsewhere.
+    let chatPolls=0
+    setInterval(()=>{if(document.visibilityState!=='visible')return;const onChat=document.getElementById('member-app')?.dataset.page==='chat';if(onChat||++chatPolls%3===0)void refreshChat()},20_000)
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')markChatSeen()})
+    void refreshChat()
     const requestedProject=new URLSearchParams(location.search).get('project')
     if(requestedProject&&controller.getState().projects.some(row=>row.id===requestedProject)&&controller.getState().selectedProjectId!==requestedProject)await controller.selectProject(requestedProject)
     function openRoute(){

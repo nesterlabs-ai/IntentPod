@@ -56,6 +56,8 @@ test('project preparation persists only the exact registered context and reconci
  assert.equal(saved.status,'ready');assert.equal(boards.size,1);assert.equal(requests,2);assert.equal((await stat(saved.knowledgePath)).isDirectory(),true)
  assert.match(await readFile(join(saved.knowledgePath,'project.json'),'utf8'),/not imported automatically/)
  assert.equal((await projectSetupState(directory,[{...project,board:{...project.board,projectId:'OTHER'}}])).product.status,'pending')
+ const reordered={execution:{profile:'sarah'},repository:{baseRevision:'fixture-revision',url:'https://git.example.test/product.git'},board:{projectId:'PAY',provider:'jira'},id:'product'}
+ assert.equal((await projectSetupState(directory,[reordered])).product.status,'ready','rewriting the registry in another key order keeps the project ready')
  assert.equal((await stat(join(directory,'projects','product','setup.json'))).mode&0o777,0o600)
 })
 test('project knowledge preparation refuses symlinked directories before creating external children',async t=>{

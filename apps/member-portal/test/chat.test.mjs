@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { startMemberServer } from '../server.mjs'
 import { MemberError } from '../store.mjs'
-import { renderAssistantChat } from '../public/chat.js'
+import { renderAssistantChat, unseenUpdates } from '../public/chat.js'
 
 const projects = [{ id: 'studio', name: 'Example Studio', board: { provider: 'pod', projectId: 'studio', workspaceId: 'fixture' } }, { id: 'other', name: 'Other', board: { provider: 'pod', projectId: 'other', workspaceId: 'fixture' } }]
 
@@ -92,4 +92,17 @@ test('chat errors from the coordinator become clear messages without echoing ser
   const reply = (status, code) => async () => Response.json({ code, message: 'fixture-internal-detail' }, { status })
   await assert.rejects(jsonRequest('http://coordinator.internal/v1/portal-chat/turns', { fetchClient: reply(429, 'portal_chat_rate_limited') }), error => error.status === 429 && /20 messages per minute/.test(error.message) && !/fixture-internal-detail/.test(error.message))
   await assert.rejects(jsonRequest('http://coordinator.internal/v1/portal-chat/turns', { fetchClient: reply(403, 'unissued_chat_action') }), error => error.status === 403 && /no longer available/.test(error.message))
+})
+
+test('project updates appear as assistant messages without a member bubble and count as unread until seen', () => {
+  globalThis.location ??= { origin: 'http://127.0.0.1:3510' }
+  const update = { id: 'notice~one', at: '2026-12-01T10:00:00.000Z', text: '', notice: true, answer: 'Fixture booking page · Example Studio\n\nApprove the design to queue this task.', buttons: [[{ text: 'Approve design and build', action: 'tp:' + 'c'.repeat(32) }]] }
+  const model = { capabilities: { enabled: ['development'] }, projects, selectedProjectId: 'studio', chat: { loaded: true, seenAt: '2026-12-01T09:00:00.000Z', entries: [{ id: 'mine', at: '2026-12-01T08:00:00.000Z', text: 'Add a booking page', answer: 'Draft brief v1', buttons: [] }, update] } }
+  const html = renderAssistantChat(model)
+  assert.equal((html.match(/kn-msg user/g) ?? []).length, 1, 'only the member’s own message has a member bubble')
+  assert.match(html, /notice-msg[\s\S]*Project update[\s\S]*Fixture booking page/)
+  assert.match(html, /data-chat-action="tp:c{32}"[^>]*>Approve design and build/)
+  assert.equal(unseenUpdates(model), 1)
+  assert.equal(unseenUpdates({ ...model, chat: { ...model.chat, seenAt: update.at } }), 0)
+  assert.equal(unseenUpdates({ ...model, chat: { ...model.chat, entries: [{ ...update, hidden: true }] } }), 0, 'hidden updates are not announced')
 })

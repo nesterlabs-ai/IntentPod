@@ -2276,7 +2276,8 @@ export class TelegramProjectConversation implements TelegramConversation {
         userId: session.chatId,
         text: ''
       }
-      if (session.link) {
+      // Portal members are signed in already, so only Telegram announces a verified link.
+      if (session.link && this.deps.account !== 'portal') {
         const linkNotice = this.key('linked-notice', session.link.id)
         if (!state.inbox[linkNotice]) {
           await notify(linkNotice, session.chatId, {

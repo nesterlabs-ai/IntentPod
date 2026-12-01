@@ -32,3 +32,29 @@ test('durable submissions and portal messages reject reused identity with change
   const f=await fixture()
   try{const member=await invite(f.store);const first=await f.store.beginOperation(member.member.id,'pilot','nonce','meeting',{url:'https://meet.google.com/abc-defg-hij'});assert.equal(first.fresh,true);assert.equal((await f.store.markOperationAttempted(first.operation.id)).acquired,true);assert.equal((await f.store.markOperationAttempted(first.operation.id)).acquired,false);await assert.rejects(f.store.beginOperation(member.member.id,'pilot','nonce','meeting',{url:'https://meet.google.com/aaa-bbbb-ccc'}),{code:'idempotency_conflict'});const message={id:'notice',projectId:'pilot',featureId:'feature',scopeHash:'hash',kind:'progress',text:'Implementation is in review.',channelId:'portal:pilot'};assert.deepEqual(await f.store.putMessage(message),await f.store.putMessage({...message}));await assert.rejects(f.store.putMessage({...message,text:'Different'}),{code:'idempotency_conflict'});assert.equal((await f.store.listMessages(['other'])).length,0);assert.equal((await f.store.listMessages(['pilot'])).length,1)}finally{await f.close()}
 })
+test('a new invitation for the same email continues the member, and each invitation remains a separately revocable grant',async()=>{
+  const f=await fixture()
+  try{
+    const expiresAt=new Date(Date.now()+3600000).toISOString()
+    const first=await f.store.createInvitation({email:'Owner@example.test',projectIds:['pilot'],expiresAt}),signedIn=await f.store.exchangeInvitation(first.token)
+    await f.store.updateMember(signedIn.member.id,{displayName:'Fixture owner'})
+    const second=await f.store.createInvitation({email:'owner@example.test',projectIds:['studio'],expiresAt}),again=await f.store.exchangeInvitation(second.token)
+    assert.equal(again.member.id,signedIn.member.id,'the same member identity continues')
+    assert.deepEqual([...again.member.projectIds].sort(),['pilot','studio'])
+    assert.equal((await f.store.getMember(signedIn.member.id)).displayName,'Fixture owner')
+    assert.equal((await f.store.findMemberByEmail('owner@example.test')).id,signedIn.member.id,'no duplicate identity for Google sign-in')
+    await assert.rejects(f.store.updateMember(signedIn.member.id,{invitationIds:[]}),{code:'invalid_member_patch'})
+
+    // Revoking the second invitation removes only its project and its sessions.
+    await f.store.revokeInvitation(second.invitation.id)
+    assert.deepEqual((await f.store.getMember(signedIn.member.id)).projectIds,['pilot'])
+    assert.equal(await f.store.getSessionById(again.session.id),undefined)
+    assert.ok(await f.store.getSessionById(signedIn.session.id))
+    // Revoking the original leaves the member without grants, so access ends.
+    await f.store.revokeInvitation(first.invitation.id)
+    assert.equal(await f.store.getMember(signedIn.member.id),undefined)
+    // A different email still gets its own member.
+    const other=await f.store.createInvitation({email:'other@example.test',projectIds:['pilot'],expiresAt})
+    assert.notEqual((await f.store.exchangeInvitation(other.token)).member.id,signedIn.member.id)
+  }finally{await f.close()}
+})

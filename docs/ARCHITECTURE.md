@@ -266,6 +266,14 @@ revoked are hidden from the transcript. Turns are serialized per member, keyed b
 client message ID so a resent message is not processed twice, and limited to 20
 per minute and 100 per day. Transcripts keep the latest 200 turns for 30 days.
 
+The coordinator also runs the conversation's update watch for portal chats, as it
+does for Telegram. For the project a member last chose in chat, status changes,
+Sarah's open questions and approval requests are stored once per event as
+assistant-only entries. Their buttons are issued tickets for that chat, they do not
+count towards the member's message limit or model history, and their guards hide
+them again if access is removed. The portal checks for new entries while it is
+open and marks the chat link with the number of unread updates.
+
 When NesterAI uses Claude, the coordinator calls Anthropic's Messages API through
 the official SDK (`anthropic-model.ts`). It asks for JSON in the system prompt,
 because Claude has no JSON-object mode, and removes a Markdown fence if one is

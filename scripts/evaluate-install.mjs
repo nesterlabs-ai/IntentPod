@@ -49,7 +49,7 @@ const launch=async()=>{
   }
   const page=await fetch(origin);assert.equal(page.status,200)
   assert.match(await page.text(),/href="\/brand\/theme\.css"/)
-  for(const [asset,mime] of [['theme.css','text/css'],['wordmark.svg','image/svg+xml'],['trace.svg','image/svg+xml'],['favicon.svg','image/svg+xml'],['dm-sans.ttf','font/ttf'],['inter.woff2','font/woff2'],['jakarta.woff2','font/woff2'],['OFL.txt','text/plain']]){
+  for(const [asset,mime] of [['theme.css','text/css'],['wordmark.svg','image/svg+xml'],['trace.svg','image/svg+xml'],['favicon.svg','image/svg+xml'],['instrument-sans.woff2','font/woff2'],['ibm-plex-mono-400.woff2','font/woff2'],['dm-sans.ttf','font/ttf'],['inter.woff2','font/woff2'],['jakarta.woff2','font/woff2'],['OFL.txt','text/plain']]){
     const response=await fetch(`${origin}/brand/${asset}`);assert.equal(response.status,200,asset)
     assert.ok(response.headers.get('content-type').startsWith(mime));assert.ok((await response.arrayBuffer()).byteLength>0)
   }

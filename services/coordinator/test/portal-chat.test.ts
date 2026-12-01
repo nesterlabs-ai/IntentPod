@@ -51,7 +51,7 @@ async function fixture() {
     memberPortalUrl: 'http://127.0.0.1:3510', development: () => true, now: () => now
   })
   const chat = new PortalProjectChat(chats, conversation, () => now)
-  return { chat, chats, modelInputs, revoke: () => { accessAllowed = false }, remove: () => { memberActive = false }, advance: (ms: number) => { now += ms } }
+  return { chat, chats, conversation, coordinator, modelInputs, revoke: () => { accessAllowed = false }, remove: () => { memberActive = false }, advance: (ms: number) => { now += ms } }
 }
 let sequence = 0
 const id = () => 'message-' + String(++sequence).padStart(6, '0')
@@ -112,6 +112,35 @@ describe('portal chat', () => {
     expect(refused.answer).toMatch(/does not permit/); expect(refused.answer).not.toMatch(/Example Studio/)
     remove()
     await expect(chat.send({ memberId: 'member-1', id: id(), text: 'hello' })).rejects.toMatchObject({ code: 'project_chat_unlinked', status: 403 })
+  })
+
+  it('delivers project updates into the member’s chat without Telegram or Slack', async () => {
+    const { chat, conversation, coordinator, revoke, advance } = await fixture()
+    const notify = (eventId: string, chatId: string, answer: Parameters<PortalProjectChat['notify']>[2]) => chat.notify(eventId, chatId, answer)
+    // Choosing a project in chat is what subscribes the member to its updates.
+    await chat.send({ memberId: 'member-1', projectId: 'studio', id: id(), text: '/status' })
+    await coordinator.propose({ eventId: 'fixture-proposal', projectId: 'studio', actorId: 'member:owner@example.test', scope: { title: 'Fixture booking page', description: 'Add a booking page.', acceptanceCriteria: ['The page opens.'], sources: [{ id: 'fixture-request', source: 'Synthetic test request', revision: '1' }] } })
+    await conversation.tick(notify)
+    const notices = () => chat.transcript('member-1').then(result => result.entries.filter(entry => entry.notice))
+    const [notice] = await notices()
+    expect(notice).toBeDefined(); expect(notice!.text).toBe(''); expect(notice!.answer).toMatch(/Fixture booking page/); expect(notice!.answer).not.toMatch(/Telegram/)
+    advance(6000); await conversation.tick(notify)
+    expect(await notices()).toHaveLength(1)
+
+    // Buttons on an update are issued tickets for this member's chat only.
+    const action = notice!.buttons.flat().find(button => button.action)
+    expect(action?.text).toBe('Approve design and build')
+    expect((await chat.send({ memberId: 'member-1', projectId: 'studio', id: id(), action: action!.action })).entry.text).toBe('Approve design and build')
+    // Updates never count towards the member's own message limit or replay as their words.
+    for (let n = 0; n < 30; n++) await chat.notify('fixture-event-' + n, portalChatId('member-1'), { text: 'Fixture update ' + n })
+    await expect(chat.send({ memberId: 'member-1', projectId: 'studio', id: id(), text: '/help' })).resolves.toBeDefined()
+    // Only portal chats receive portal updates.
+    await chat.notify('fixture-telegram', '12345', { text: 'Not for the portal' })
+    expect(JSON.stringify(await chat.transcript('member-1'))).not.toMatch(/Not for the portal/)
+
+    revoke()
+    const hidden = (await notices()).find(entry => entry.id === notice!.id)!
+    expect(hidden.hidden).toBe(true); expect(hidden.answer).not.toMatch(/Fixture booking page/)
   })
 
   it('limits message rate per member', async () => {

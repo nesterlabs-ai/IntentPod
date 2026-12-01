@@ -47,8 +47,11 @@ jobs, graph views and curation use the coordinator and PostgreSQL.
 - Claude through an Anthropic API key is covered by recorded-response tests only.
   Live Claude inference for NesterAI and for Sarah through Hermes has not been
   verified in a running installation. Claude subscriptions are not supported.
-- Portal chat replies wait for the model in the request (up to two minutes) and
-  are not pushed later; Telegram's progress notifications are not mirrored there.
+- Portal chat replies wait for the model in the request (up to two minutes).
+  Project updates reach portal chat by polling (every 20 seconds while chat is
+  open, every minute elsewhere), only for the project last chosen in chat. There
+  are no browser or email push notifications. Portal chat needs a selected
+  project, so unlike Telegram it cannot brainstorm a brief before one exists.
 - Wiki answers currently select exact retained statements. Model page organization
   and links do not establish factual or business-outcome acceptance. Topic hints
   use bounded relevance candidates; semantic deduplication is not guaranteed.

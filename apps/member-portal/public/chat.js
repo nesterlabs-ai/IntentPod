@@ -25,8 +25,14 @@ function actions(entry, latest) {
   return buttons ? `<div class="kn-suggestions chat-actions">${buttons}</div>` : ''
 }
 
-const bot = (name, body) => `<div class="kn-msg bot"><span class="kn-avatar" aria-hidden="true">${h(name.slice(0, 1))}</span><div class="kn-bubble"><p class="kn-msg-meta">${h(name)}</p>${body}</div></div>`
+const bot = (name, body, label = '') => `<div class="kn-msg bot${label ? ' notice-msg' : ''}"><span class="kn-avatar" aria-hidden="true">${h(name.slice(0, 1))}</span><div class="kn-bubble"><p class="kn-msg-meta">${h(name)}${label ? ` · <span class="chat-update">${h(label)}</span>` : ''}</p>${body}</div></div>`
 const user = text => `<div class="kn-msg user"><div class="kn-bubble">${formatted(text)}</div></div>`
+
+/** Updates the assistant sent on its own that arrived after the member last opened chat. */
+export function unseenUpdates(model) {
+  const seen = model.chat?.seenAt ?? ''
+  return (model.chat?.entries ?? []).filter(entry => entry.notice && !entry.hidden && entry.at > seen).length
+}
 
 export function chatAvailable(model) {
   const enabled = model.capabilities?.enabled
@@ -40,8 +46,8 @@ export function renderAssistantChat(model) {
   const development = project && project.kind !== 'space' && project.capabilities?.development !== false
   const entries = model.chat?.entries ?? [], pending = model.chat?.pending
   const lastActionable = [...entries].reverse().find(entry => entry.buttons?.length)?.id
-  const welcome = bot(name, `<p>Hi! Tell me what you want to build${development ? ` in <strong>${h(project.name)}</strong>` : ''}, and I’ll turn it into a draft brief. I can also report progress, propose work for Sarah once your project’s approvals allow it, and answer questions about recorded work.</p><p class="muted">This is the same conversation as Telegram or Slack, without needing either.</p><div class="kn-suggestions">${[['What’s the status of this project?', 'What’s the status of this project?'], ['Show my current draft', '/brief'], ['What can you do?', '/help']].map(([label, text]) => `<button class="kn-suggestion" type="button" data-chat-send="${h(text)}">${h(label)}</button>`).join('')}</div>`)
-  const thread = entries.map(entry => user(entry.text) + bot(name, entry.hidden ? `<p class="muted">${h(entry.answer)}</p>` : formatted(entry.answer) + actions(entry, entry.id === lastActionable) + (entry.timedOut ? `<div class="kn-suggestions"><button class="kn-suggestion" type="button" data-chat-send="continue">Retry</button></div>` : ''))).join('')
+  const welcome = bot(name, `<p>Hi! Tell me what you want to build${development ? ` in <strong>${h(project.name)}</strong>` : ''}, and I’ll turn it into a draft brief. I can also report progress, propose work for Sarah once your project’s approvals allow it, and answer questions about recorded work.</p><p class="muted">No Telegram or Slack needed. Sarah’s questions, approval requests and progress for this project arrive here too.</p><div class="kn-suggestions">${[['What’s the status of this project?', 'What’s the status of this project?'], ['Show my current draft', '/brief'], ['What can you do?', '/help']].map(([label, text]) => `<button class="kn-suggestion" type="button" data-chat-send="${h(text)}">${h(label)}</button>`).join('')}</div>`)
+  const thread = entries.map(entry => (entry.notice ? '' : user(entry.text)) + bot(name, entry.hidden ? `<p class="muted">${h(entry.answer)}</p>` : formatted(entry.answer) + actions(entry, entry.id === lastActionable) + (entry.timedOut ? `<div class="kn-suggestions"><button class="kn-suggestion" type="button" data-chat-send="continue">Retry</button></div>` : ''), entry.notice ? 'Project update' : '')).join('')
   const waiting = pending ? user(pending.label) + bot(name, '<p class="kn-typing" aria-label="Thinking">Thinking<span>.</span><span>.</span><span>.</span></p>') : ''
   const notice = model.chat?.error ? `<div class="notice error" role="alert">${h(model.chat.error)}</div>` : ''
   return `<section id="chat" class="card kn-chat-card" aria-labelledby="chat-heading">

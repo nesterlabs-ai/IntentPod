@@ -114,7 +114,7 @@ In **Projects**, select a project name to open its board. Expand **Project setti
 
 For a larger build, brainstorm with NesterAI in **Chat with NesterAI** in the member portal, or in Telegram, then ask it to split the design into deliverables. An authorized approver can review the plan, its acceptance checks and the requested permissions together. Sarah picks up approved tasks as their prerequisites pass independent review.
 
-The portal chat needs no Telegram or Slack. It uses the project you have open, keeps drafts and approvals identical to Telegram, and rechecks your access on every message.
+The portal chat needs no Telegram or Slack. It uses the project you have open, keeps drafts and approvals identical to Telegram, and rechecks your access on every message. Sarah's questions, approval requests and progress for that project arrive in the same chat. In setup, **Open project chat** on a project card signs you in as your own member account with a one-hour invitation and opens that project's chat. Your email must be a project member, and an approver to approve from chat.
 
 To connect a private Telegram chat, save the bot token and callback under **Integrations → Telegram**, then send `/start`. When you’re ready for project work, open your member invitation, send `/link` to the bot, confirm the code in the member portal, and use `/projects` to select your project. The included board needs a current project member and an invitation for the same email. [Telegram setup](docs/SELF-HOSTING.md#service-configuration-and-optional-providers) · [Working with project tasks](docs/MEMBER-ONBOARDING.md#work-together-on-project-tasks)
 

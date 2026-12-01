@@ -25,16 +25,20 @@ for (const kind of ['setup', 'member']) {
       assert.match(html, /href="\/brand\/theme\.css"/)
       assert.match(html, /src="\/brand\/wordmark\.svg"/)
       assert.match(page.headers.get('content-security-policy'), /font-src 'self'/)
-      for (const [asset, mime] of [['theme.css', 'text/css'], ['wordmark.svg', 'image/svg+xml'], ['trace.svg', 'image/svg+xml'], ['favicon.svg', 'image/svg+xml'], ['dm-sans.ttf', 'font/ttf'], ['inter.woff2', 'font/woff2'], ['jakarta.woff2', 'font/woff2']]) {
+      for (const [asset, mime] of [['theme.css', 'text/css'], ['wordmark.svg', 'image/svg+xml'], ['trace.svg', 'image/svg+xml'], ['favicon.svg', 'image/svg+xml'], ['instrument-sans.woff2', 'font/woff2'], ['instrument-sans-ext.woff2', 'font/woff2'], ['ibm-plex-mono-400.woff2', 'font/woff2'], ['ibm-plex-mono-500.woff2', 'font/woff2'], ['dm-sans.ttf', 'font/ttf'], ['inter.woff2', 'font/woff2'], ['jakarta.woff2', 'font/woff2']]) {
         const response = await fetch(`${server.origin}/brand/${asset}`)
         assert.equal(response.status, 200, asset)
         assert.ok(response.headers.get('content-type').startsWith(mime))
         assert.deepEqual(Buffer.from(await response.arrayBuffer()), await readFile(join(sourceRoot, 'tools/brand/public', asset)))
       }
       const theme=await (await fetch(server.origin+'/brand/theme.css')).text()
-      const face=theme.match(/@font-face\s*\{[^}]*?font-family:\s*"DM Sans";[^}]*?url\("([^"]+)"\)/)
-      assert.ok(face,'The shared theme declares the DM Sans face')
-      assert.equal(new URL(face[1],server.origin).href,server.origin+'/brand/dm-sans.ttf')
+      for(const [family,file] of [['Instrument Sans','instrument-sans.woff2'],['IBM Plex Mono','ibm-plex-mono-400.woff2']]){
+        const face=theme.match(new RegExp(`@font-face\\s*\\{[^}]*?font-family:\\s*"${family}";[^}]*?url\\("([^"]+)"\\)`))
+        assert.ok(face,`The shared theme declares the ${family} face`)
+        assert.equal(new URL(face[1],server.origin).href,server.origin+'/brand/'+file)
+      }
+      for(const [,source] of theme.matchAll(/src:\s*([^;]+);/g))for(const [,url] of source.matchAll(/url\("([^"]+)"\)/g))assert.match(url,/^\/brand\/[a-z0-9-]+\.woff2$/,'Fonts are served by this installation, not an external service')
+      assert.match(theme,/--type-family-sans:\s*"Instrument Sans"/);assert.match(theme,/--type-family-code:\s*"IBM Plex Mono"/)
       if(kind==='member'){
         const original=await fetch(server.origin+'/members/fonts/InterVariable.woff2')
         assert.equal(original.status,200)

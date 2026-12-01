@@ -1,14 +1,38 @@
+/* Instrument Sans (text and headings) and IBM Plex Mono (labels and code) are bundled, so pages load no external fonts. */
 @font-face {
-  font-family: "DM Sans";
-  src: url("/brand/dm-sans.ttf") format("truetype");
-  font-weight: 100 1000;
+  font-family: "Instrument Sans";
+  src: url("/brand/instrument-sans.woff2") format("woff2-variations"), url("/brand/instrument-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("/brand/instrument-sans-ext.woff2") format("woff2-variations"), url("/brand/instrument-sans-ext.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/brand/ibm-plex-mono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("/brand/ibm-plex-mono-500.woff2") format("woff2");
+  font-weight: 500 700;
   font-style: normal;
   font-display: swap;
 }
 
 :root {
-  --type-family-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --type-family-code: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --type-family-sans: "Instrument Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --type-family-code: "IBM Plex Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   --type-caption: .75rem;
   --type-label: .8125rem;
   --type-body: .875rem;
@@ -125,8 +149,9 @@ code, pre, kbd, samp { font-family: var(--type-family-code); }
   mask-position: center, 92% 57%, 74% 78%, 50% 92%;
   mask-repeat: no-repeat;
 }
-.pod-masthead::before { left: 0; transform: translateY(-25%); }
-.pod-masthead::after { right: 0; transform: translateY(-76%) rotate(180deg); }
+/* Centred so the traces (at most 92px tall) stay inside the 96px minimum header at any width. */
+.pod-masthead::before { left: 0; transform: translateY(-50%); }
+.pod-masthead::after { right: 0; transform: translateY(-50%) rotate(180deg); }
 @media (prefers-reduced-motion: no-preference) {
   .pod-masthead::before, .pod-masthead::after { animation: pod-trace-pass 1.9s ease-in-out 2; }
   .pod-masthead::after { animation-delay: .35s; }
@@ -140,7 +165,7 @@ code, pre, kbd, samp { font-family: var(--type-family-code); }
   font-size: var(--type-page);
   font-weight: 630;
   line-height: 1.08;
-  letter-spacing: -.036em;
+  letter-spacing: -.02em;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
@@ -150,7 +175,8 @@ code, pre, kbd, samp { font-family: var(--type-family-code); }
 @media (max-width: 760px) {
   .pod-masthead {
     --trace-width: 54px;
-    padding: 8px 17px;
+    /* The corner traces are about 24px tall; keep the text clear of them. */
+    padding: 26px 17px;
     background-size: auto, 10px 10px;
     background-image: linear-gradient(90deg, transparent, #fcfdfa 15% 85%, transparent), var(--pod-grid);
   }

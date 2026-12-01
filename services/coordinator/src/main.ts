@@ -47,7 +47,7 @@ export async function startCoordinator(env: NodeJS.ProcessEnv = process.env): Pr
     projects = configured
   }
   const store = new PostgresWorkflowStore(databaseUrl, env.COORDINATOR_NAMESPACE ?? 'default')
-  let telegramChat:TelegramPrivateChat|undefined;let telegramProjects:TelegramProjectConversation|undefined;let chatStore:PostgresWorkflowStore|undefined;let portalStore:PostgresWorkflowStore|undefined;let portalChat:PortalProjectChat|undefined
+  let telegramChat:TelegramPrivateChat|undefined;let telegramProjects:TelegramProjectConversation|undefined;let chatStore:PostgresWorkflowStore|undefined;let portalStore:PostgresWorkflowStore|undefined;let portalChat:PortalProjectChat|undefined;let portalProjects:TelegramProjectConversation|undefined
   const privateChats=JSON.parse(env.TELEGRAM_PRIVATE_CHATS||'[]') as unknown
   if(!Array.isArray(privateChats)||privateChats.length>100||privateChats.some(id=>typeof id!=='string'||!/^[1-9][0-9]{0,15}$/.test(id)))throw new Error('Invalid Telegram private chats')
   const sourceConnections=env.COORDINATOR_SOURCES_FILE?JSON.parse(await readFile(env.COORDINATOR_SOURCES_FILE,'utf8')) as SourceConnection[]:[]
@@ -87,7 +87,7 @@ export async function startCoordinator(env: NodeJS.ProcessEnv = process.env): Pr
     if(development&&env.MEMBER_PORTAL_INTERNAL_URL&&env.MEMBER_PORTAL_INTERNAL_TOKEN){
       portalStore=new PostgresWorkflowStore(databaseUrl,(env.COORDINATOR_NAMESPACE??'default')+':portal-project-chat');await portalStore.migrate()
       // The portal has no chat list; it owns the chat identities it derives from signed-in members.
-      const portalProjects=new TelegramProjectConversation({store:portalStore,coordinator,board,account:'portal',model:config?createConversationModel(config,modelFetch):undefined,allowedChats:()=>[],selectChat:isPortalChatId,verifyMember,memberPortalUrl:env.MEMBER_PORTAL_PUBLIC_URL||'http://127.0.0.1:'+(env.MEMBER_PORTAL_BROWSER_PORT||'3510'),assistantName,development:()=>development})
+      portalProjects=new TelegramProjectConversation({store:portalStore,coordinator,board,account:'portal',model:config?createConversationModel(config,modelFetch):undefined,allowedChats:()=>[],selectChat:isPortalChatId,verifyMember,memberPortalUrl:env.MEMBER_PORTAL_PUBLIC_URL||'http://127.0.0.1:'+(env.MEMBER_PORTAL_BROWSER_PORT||'3510'),assistantName,development:()=>development})
       portalChat=new PortalProjectChat(portalStore,portalProjects)
     }
     if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_WEBHOOK_SECRET){
@@ -106,7 +106,11 @@ export async function startCoordinator(env: NodeJS.ProcessEnv = process.env): Pr
     if (closing || work) return
     work = (async()=>{await spaces.knowledge.process();await spaces.expire();if(development)await coordinator.process(100);else if(!capabilities||capabilities.includes('knowledge'))await sourceImports.tick()})().catch(() => console.error(JSON.stringify({ event: 'coordinator_tick_failed' }))).finally(() => { work = undefined })
   }
-  const chatTick=()=>{if(closing||chatWork||!telegramChat)return;chatWork=(async()=>{await telegramChat!.process(1);await telegramProjects?.tick((id,chatId,answer)=>telegramChat!.notify(id,chatId,answer))})().catch(()=>console.error(JSON.stringify({event:'telegram_chat_tick_failed'}))).finally(()=>{chatWork=undefined})}
+  const chatTick=()=>{if(closing||chatWork||!telegramChat&&!portalChat)return;chatWork=(async()=>{
+    if(telegramChat){try{await telegramChat.process(1);await telegramProjects?.tick((id,chatId,answer)=>telegramChat!.notify(id,chatId,answer))}catch{console.error(JSON.stringify({event:'telegram_chat_tick_failed'}))}}
+    // Portal chat receives the same project updates and Sarah's questions as Telegram.
+    if(portalChat&&portalProjects){try{await portalProjects.tick((id,chatId,answer)=>portalChat!.notify(id,chatId,answer))}catch{console.error(JSON.stringify({event:'portal_chat_tick_failed'}))}}
+  })().finally(()=>{chatWork=undefined})}
   const chatTimer=setInterval(chatTick,Math.min(intervalMs,1000));chatTimer.unref();chatTick()
   const timer = setInterval(tick, intervalMs); timer.unref(); tick()
   const close = async () => {

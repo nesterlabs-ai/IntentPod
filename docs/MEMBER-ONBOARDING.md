@@ -34,7 +34,9 @@ node tools/cli/intentpod.mjs member list
 node tools/cli/intentpod.mjs member revoke --id INVITATION_ID
 ```
 
-An invitation expiry limits when the link can be accepted. Accepted membership continues until revoked; browser sessions have their own expiry. Revoking an invitation also invalidates its accepted member sessions and sign-in eligibility. Keep private invitations confidential: possession of an unused invitation authenticates the identity selected by the operator.
+An invitation expiry limits when the link can be accepted. Accepted membership continues until revoked; browser sessions have their own expiry. Accepting a new invitation for an email that already has an active member signs in as that same member, so chat history, connections and roles carry over; it adds the new invitation's projects as a separate grant. Revoking an invitation invalidates the sessions it opened and removes only the projects it granted; a member with no unrevoked invitation loses access. Keep private invitations confidential: possession of an unused invitation authenticates the member for the email selected by the operator, including that member's existing chat history.
+
+As the operator, use **Open project chat** on a project card in setup to reach that project's chat as your own member account. Setup asks for your member email once, creates a one-hour invitation for that project and opens it in a new tab. Because a new invitation continues the existing member, this never creates a second account. The email must be a current member of the project, and an approver to approve work from chat.
 
 ## Member journey
 
