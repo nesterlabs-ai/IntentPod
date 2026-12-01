@@ -1,0 +1,567 @@
+name: ${NESTERAI_INSTALLATION_NAME:-nesterai}
+services:
+  workflow-postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nesterai
+      POSTGRES_USER: nesterai
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD during setup}
+    volumes: [workflow-data:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U nesterai -d nesterai"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  model-gateway:
+    profiles: [models]
+    build:
+      context: ../..
+      dockerfile: deploy/self-hosted/Dockerfile.models
+      args:
+        NESTERAI_UID: ${NESTERAI_UID:-10001}
+        NESTERAI_GID: ${NESTERAI_GID:-10001}
+    restart: unless-stopped
+    read_only: true
+    environment:
+      SARAH_MODEL_GATEWAY_TOKEN: ${SARAH_MODEL_GATEWAY_TOKEN:-}
+      COORDINATOR_MODEL_GATEWAY_TOKEN: ${COORDINATOR_MODEL_GATEWAY_TOKEN:-}
+    volumes:
+      - ${NESTERAI_MODEL_AUTH_DIRECTORY:-./model-auth}:/var/lib/model-auth
+    networks: [internal, execution-egress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3420/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  execution-supervisor:
+    profiles: [isolation]
+    build: {context: ../.., dockerfile: deploy/self-hosted/Dockerfile.supervisor}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment:
+      NESTERAI_SUPERVISOR_TOKEN: ${NESTERAI_SUPERVISOR_TOKEN:-}
+      NESTERAI_EXECUTION_IMAGE: ${NESTERAI_EXECUTION_IMAGE:-nesterai-isolated-worker:local}
+      NESTERAI_CONTROL_NETWORK: ${NESTERAI_INSTALLATION_NAME:-nesterai}_internal
+      NESTERAI_SUPERVISOR_STATE: /var/lib/executor
+      NESTERAI_SYSTEMS_CONFIG_FILE: ${NESTERAI_SYSTEMS_CONFIG_FILE:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${NESTERAI_REPOSITORIES_PATH:-./repositories}:/workspaces
+      - execution-data:/var/lib/executor
+      - ${NESTERAI_RUNTIME_CONFIG_DIRECTORY:?Run guided setup to prepare runtime configuration}:/etc/nesterai:ro
+    networks: [internal]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+
+  hermes:
+    profiles: [development]
+    image: ${NESTERAI_EXECUTION_IMAGE:-nesterai-isolated-worker:local}
+    build:
+      context: ../..
+      dockerfile: deploy/self-hosted/Dockerfile.hermes
+      args:
+        HERMES_REVISION: ${HERMES_REVISION:-fa83af3f9a42790730b8966ff67e7d9fb627899f}
+        NESTERAI_UID: ${NESTERAI_UID:-10001}
+        NESTERAI_GID: ${NESTERAI_GID:-10001}
+    restart: unless-stopped
+    init: false
+    stop_grace_period: 30s
+    environment:
+      NESTERAI_HERMES_ROLE: gateway
+      SARAH_MODEL_PROVIDER: ${SARAH_MODEL_PROVIDER:-openai}
+      SARAH_AUTH_MODE: ${SARAH_AUTH_MODE:-api_key}
+      SARAH_MODEL_GATEWAY_TOKEN: ${SARAH_MODEL_GATEWAY_TOKEN:-}
+      NESTERAI_MODEL_PROXY_ENFORCED: ${NESTERAI_MODEL_PROXY_ENFORCED:-false}
+      HERMES_GATEWAY_CONTROL_TOKEN: ${HERMES_GATEWAY_CONTROL_TOKEN:?Run setup to initialize gateway control}
+      NESTERAI_PROJECTS_FILE: /etc/nesterai/projects.json
+      SARAH_MODEL: ${SARAH_MODEL:-gpt-4.1}
+      SARAH_PROVIDER: ${SARAH_PROVIDER:-openai}
+      SARAH_BASE_URL: ${SARAH_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      GIT_AUTHOR_NAME: ${SARAH_GIT_NAME:-Sarah}
+      GIT_AUTHOR_EMAIL: ${SARAH_GIT_EMAIL:-sarah@localhost}
+      GIT_COMMITTER_NAME: ${SARAH_GIT_NAME:-Sarah}
+      GIT_COMMITTER_EMAIL: ${SARAH_GIT_EMAIL:-sarah@localhost}
+    volumes:
+      - hermes-data:/var/lib/hermes
+      - ${NESTERAI_REPOSITORIES_PATH:-./repositories}:/workspaces
+    networks: [internal, execution-egress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3400/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+
+  hermes-bridge:
+    profiles: [development]
+    build:
+      context: ../..
+      dockerfile: deploy/self-hosted/Dockerfile.hermes
+      args:
+        HERMES_REVISION: ${HERMES_REVISION:-fa83af3f9a42790730b8966ff67e7d9fb627899f}
+        NESTERAI_UID: ${NESTERAI_UID:-10001}
+        NESTERAI_GID: ${NESTERAI_GID:-10001}
+    restart: unless-stopped
+    init: true
+    environment:
+      NESTERAI_HERMES_ROLE: bridge
+      SARAH_MODEL_PROVIDER: ${SARAH_MODEL_PROVIDER:-openai}
+      SARAH_AUTH_MODE: ${SARAH_AUTH_MODE:-api_key}
+      NESTERAI_SUPERVISOR_URL: http://execution-supervisor:3410
+      NESTERAI_SUPERVISOR_TOKEN: ${NESTERAI_SUPERVISOR_TOKEN:-}
+      NESTERAI_UID: ${NESTERAI_UID:-10001}
+      NESTERAI_GID: ${NESTERAI_GID:-10001}
+      NESTERAI_MODEL_PROXY_ENFORCED: ${NESTERAI_MODEL_PROXY_ENFORCED:-false}
+      NESTERAI_MODEL_PROXY_PROVIDERS: ${NESTERAI_MODEL_PROXY_PROVIDERS:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      HERMES_BRIDGE_TOKEN: ${HERMES_BRIDGE_TOKEN}
+      HERMES_GATEWAY_CONTROL_TOKEN: ${HERMES_GATEWAY_CONTROL_TOKEN}
+      HERMES_GATEWAY_CONTROL_URL: http://hermes:3400
+      NESTERAI_COORDINATOR_URL: http://coordinator:3500
+      COORDINATOR_INTERNAL_TOKEN: ${COORDINATOR_INTERNAL_TOKEN}
+      NESTERAI_PROJECTS_FILE: /etc/nesterai/projects.json
+      SARAH_PROVIDER: ${SARAH_PROVIDER:-openai}
+      SARAH_BASE_URL: ${SARAH_BASE_URL:-}
+      GIT_AUTHOR_NAME: ${SARAH_GIT_NAME:-Sarah}
+      GIT_AUTHOR_EMAIL: ${SARAH_GIT_EMAIL:-sarah@localhost}
+      GIT_COMMITTER_NAME: ${SARAH_GIT_NAME:-Sarah}
+      GIT_COMMITTER_EMAIL: ${SARAH_GIT_EMAIL:-sarah@localhost}
+    volumes:
+      - hermes-data:/var/lib/hermes
+      - bridge-data:/var/lib/nesterai-bridge
+      - ${NESTERAI_RUNTIME_CONFIG_DIRECTORY:?Run guided setup to prepare runtime configuration}:/etc/nesterai:ro
+      - ${NESTERAI_REPOSITORIES_PATH:-./repositories}:/workspaces
+    networks: [internal, execution-egress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      hermes: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python3, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3400/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  coordinator:
+    build:
+      context: ../..
+      dockerfile: services/coordinator/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      NESTERAI_ASSISTANT_NAME: ${NESTERAI_ASSISTANT_NAME:-NesterAI}
+      NESTERAI_ASSISTANT_CONFIG_FILE: /etc/nesterai/assistant.json
+      MEMBER_PORTAL_PUBLIC_URL: ${MEMBER_PORTAL_PUBLIC_URL:-}
+      MEMBER_PORTAL_BROWSER_PORT: ${MEMBER_PORTAL_PORT:-3510}
+      NESTERAI_CAPABILITIES: ${NESTERAI_CAPABILITIES:-meetings,knowledge,development}
+      COORDINATOR_HOST: 0.0.0.0
+      COORDINATOR_PORT: "3500"
+      COORDINATOR_INTERNAL_TOKEN: ${COORDINATOR_INTERNAL_TOKEN:?Set COORDINATOR_INTERNAL_TOKEN during setup}
+      COORDINATOR_DATABASE_URL: postgresql://nesterai:${POSTGRES_PASSWORD}@workflow-postgres:5432/nesterai
+      COORDINATOR_PROJECTS_FILE: /etc/nesterai/projects.json
+      COORDINATOR_CONNECTIONS_DIRECTORY: /var/lib/nesterai/connections
+      COORDINATOR_POLL_INTERVAL_MS: ${COORDINATOR_POLL_INTERVAL_MS:-5000}
+      HERMES_BRIDGE_URL: ${HERMES_BRIDGE_URL:-http://hermes-bridge:3400}
+      HERMES_BRIDGE_TOKEN: ${HERMES_BRIDGE_TOKEN}
+      HULY_MCP_URL: ${HULY_MCP_URL:-}
+      HULY_MCP_GATE_TOKEN: ${HULY_MCP_GATE_TOKEN:-}
+      HULY_MCP_TOKEN: ${HULY_MCP_TOKEN:-}
+      HULY_TOKEN: ${HULY_TOKEN:-}
+      HULY_URL: ${HULY_URL:-}
+      HULY_WORKSPACE: ${HULY_WORKSPACE:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+      HULY_STATE_MAP: ${HULY_STATE_MAP:-}
+      KNOWLEDGE_AUTHORITY_URL: ${KNOWLEDGE_AUTHORITY_URL:-http://knowledge-authority:3300}
+      KNOWLEDGE_AUTHORITY_SECRET: ${KNOWLEDGE_AUTHORITY_SECRET:-}
+      COORDINATOR_ACTOR_EMAILS: ${COORDINATOR_ACTOR_EMAILS:-}
+      COORDINATOR_MEMBER_ACTORS_ENABLED: "true"
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
+      TELEGRAM_PRIVATE_CHATS: ${TELEGRAM_PRIVATE_CHATS:-[]}
+      TELEGRAM_PRIVATE_CHATS_FILE: /etc/nesterai/telegram-private-chats.json
+      TELEGRAM_NATIVE_ROUTES: ${TELEGRAM_NATIVE_ROUTES:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+      WHATSAPP_VERIFY_TOKEN: ${WHATSAPP_VERIFY_TOKEN:-}
+      WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_API_VERSION: ${WHATSAPP_API_VERSION:-v26.0}
+      WHATSAPP_NATIVE_ROUTES: ${WHATSAPP_NATIVE_ROUTES:-}
+      TEAMS_TENANT_ID: ${TEAMS_TENANT_ID:-}
+      TEAMS_APP_ID: ${TEAMS_APP_ID:-}
+      TEAMS_APP_SECRET: ${TEAMS_APP_SECRET:-}
+      TEAMS_NATIVE_ROUTES: ${TEAMS_NATIVE_ROUTES:-}
+      EMAIL_TENANT_ID: ${EMAIL_TENANT_ID:-}
+      EMAIL_APP_ID: ${EMAIL_APP_ID:-}
+      EMAIL_APP_SECRET: ${EMAIL_APP_SECRET:-}
+      EMAIL_NATIVE_ROUTES: ${EMAIL_NATIVE_ROUTES:-}
+      EMAIL_DECISION_SECRET: ${EMAIL_DECISION_SECRET:-}
+      EMAIL_SUBSCRIPTION_ID: ${EMAIL_SUBSCRIPTION_ID:-}
+      EMAIL_SUBSCRIPTION_SECRET: ${EMAIL_SUBSCRIPTION_SECRET:-}
+      NATIVE_CHANNEL_JOURNAL_DIRECTORY: /var/lib/nesterai/native-channels
+      COORDINATOR_SOURCES_FILE: ${COORDINATOR_SOURCES_FILE:-}
+      COORDINATOR_AUTOMATIONS_FILE: ${COORDINATOR_AUTOMATIONS_FILE:-}
+      MEMBER_PORTAL_INTERNAL_URL: http://member-portal:3510
+      MEMBER_PORTAL_INTERNAL_TOKEN: ${MEMBER_PORTAL_INTERNAL_TOKEN:?Run setup to initialize member access}
+      COORDINATOR_AUTH_MODE: ${COORDINATOR_AUTH_MODE:-api_key}
+      COORDINATOR_LLM_PROVIDER: ${COORDINATOR_LLM_PROVIDER:-openai}
+      COORDINATOR_LLM_BASE_URL: ${COORDINATOR_LLM_BASE_URL:-}
+      COORDINATOR_LLM_API_KEY: ${COORDINATOR_LLM_API_KEY:-}
+      COORDINATOR_LLM_MODEL: ${COORDINATOR_LLM_MODEL:-}
+      HULY_MCP_JOURNAL_FILE: /var/lib/nesterai/board-operations.json
+      SLACK_DELIVERY_JOURNAL_FILE: /var/lib/nesterai/slack-deliveries.json
+      HULY_MCP_JOURNAL_DIRECTORY: /var/lib/nesterai/board
+      SLACK_COORDINATOR_RECEIPTS_DIRECTORY: /var/lib/nesterai/slack
+    ports: ["127.0.0.1:${COORDINATOR_PORT:-3500}:3500"]
+    volumes:
+      - ${NESTERAI_RUNTIME_CONFIG_DIRECTORY:?Run guided setup to prepare runtime configuration}:/etc/nesterai:ro
+      - coordinator-data:/var/lib/nesterai
+    networks: [internal, coordinator-egress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      workflow-postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3500/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  member-portal:
+    build: {context: ../.., dockerfile: deploy/self-hosted/Dockerfile.members}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment:
+      NESTERAI_CAPABILITIES: ${NESTERAI_CAPABILITIES:-meetings,knowledge,development}
+      MEMBER_PORTAL_HOST: 0.0.0.0
+      MEMBER_PORTAL_PORT: "3510"
+      MEMBER_PORTAL_BROWSER_PORT: ${MEMBER_PORTAL_PORT:-3510}
+      MEMBER_PORTAL_PUBLIC_URL: ${MEMBER_PORTAL_PUBLIC_URL:-${PUBLIC_BASE_URL:-http://127.0.0.1:${MEMBER_PORTAL_PORT:-3510}}}
+      MEMBER_PORTAL_INTERNAL_TOKEN: ${MEMBER_PORTAL_INTERNAL_TOKEN}
+      MEMBER_PORTAL_STATE_DIRECTORY: /var/lib/nesterai-members
+      NESTERAI_FIRST_USE_CONFIG_FILE: /etc/nesterai/first-use.json
+      NESTERAI_COORDINATOR_REGISTRY: "true"
+      NESTERAI_PROJECTS_FILE: /etc/nesterai/projects.json
+      HULY_WORKSPACE: ${HULY_WORKSPACE:-}
+      COORDINATOR_INTERNAL_URL: http://coordinator:3500
+      COORDINATOR_INTERNAL_TOKEN: ${COORDINATOR_INTERNAL_TOKEN}
+      KNOWLEDGE_AUTHORITY_URL: ${KNOWLEDGE_AUTHORITY_URL:-http://knowledge-authority:3300}
+      KNOWLEDGE_AUTHORITY_SECRET: ${KNOWLEDGE_AUTHORITY_SECRET}
+      ATTENDEE_BASE_URL: ${ATTENDEE_BASE_URL:-}
+      ATTENDEE_API_KEY: ${ATTENDEE_API_KEY:-}
+      MEMBER_MEETING_CAPTURE_ENABLED: ${MEMBER_MEETING_CAPTURE_ENABLED:-false}
+      MEETING_INGEST_INTERNAL_URL: http://meeting-ingest:3000
+      CALENDAR_ACCOUNT_EMAIL: ${CALENDAR_ACCOUNT_EMAIL:-}
+      CALENDAR_ID: ${CALENDAR_ID:-}
+      CALENDAR_ACCOUNT_DEDICATED: ${CALENDAR_ACCOUNT_DEDICATED:-false}
+      CALENDAR_SCHEDULING: ${CALENDAR_SCHEDULING:-false}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+      SLACK_CLIENT_SECRET: ${SLACK_CLIENT_SECRET:-}
+      SLACK_PKCE_ENABLED: ${SLACK_PKCE_ENABLED:-false}
+      SLACK_APP_ID: ${SLACK_APP_ID:-}
+      SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_BOT_USER_ID: ${SLACK_BOT_USER_ID:-}
+    ports: ["127.0.0.1:${MEMBER_PORTAL_PORT:-3510}:3510"]
+    volumes:
+      - member-data:/var/lib/nesterai-members
+      - ${NESTERAI_RUNTIME_CONFIG_DIRECTORY:?Run guided setup to prepare runtime configuration}:/etc/nesterai:ro
+    networks: [internal, member-egress]
+    depends_on:
+      coordinator: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  live-meeting:
+    profiles: [participation]
+    build: {context: ../.., dockerfile: deploy/self-hosted/Dockerfile.participant}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment:
+      LIVE_MEETING_CONFIG_FILE: /etc/nesterai/live-meetings.json
+      LIVE_MEETING_JOURNAL_DIRECTORY: /var/lib/meeting-participant
+      LIVE_MEETING_STREAM_SECRET: ${LIVE_MEETING_STREAM_SECRET:-}
+      LIVE_MEETING_CONTROL_TOKEN: ${LIVE_MEETING_CONTROL_TOKEN:-}
+      LIVE_MEETING_OUTPUT: ${LIVE_MEETING_OUTPUT:-chat}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      ATTENDEE_BASE_URL: ${ATTENDEE_BASE_URL:-}
+      ATTENDEE_API_KEY: ${ATTENDEE_API_KEY:-}
+      COORDINATOR_INTERNAL_URL: http://coordinator:3500
+      COORDINATOR_INTERNAL_TOKEN: ${COORDINATOR_INTERNAL_TOKEN}
+    ports: ["127.0.0.1:${LIVE_AUDIO_PORT:-3520}:3520", "127.0.0.1:${LIVE_MEETING_CONTROL_PORT:-3521}:3521"]
+    volumes:
+      - ${NESTERAI_RUNTIME_CONFIG_DIRECTORY:?Run guided setup to prepare runtime configuration}:/etc/nesterai:ro
+      - live-meeting-data:/var/lib/meeting-participant
+    networks: [internal, model-egress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      coordinator: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3520/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  foundation-init:
+    profiles: [foundation]
+    build: {context: ../.., dockerfile: services/answering/Dockerfile}
+    user: "0:0"
+    restart: "no"
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    command: [node, /repo/foundation-init.mjs]
+    environment:
+      HULY_URL: ${HULY_URL:-}
+      HULY_WORKSPACE: ${HULY_WORKSPACE:-}
+      HULY_EMAIL: ${HULY_EMAIL:-}
+      HULY_PASSWORD: ${HULY_PASSWORD:-}
+      ATTENDEE_BASE_URL: ${ATTENDEE_BASE_URL:-}
+      ATTENDEE_API_KEY: ${ATTENDEE_API_KEY:-}
+      ATTENDEE_WEBHOOK_SECRET: ${ATTENDEE_WEBHOOK_SECRET:-}
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_APP_ID: ${SLACK_APP_ID:-}
+      SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+      SLACK_APPROVED_CHANNEL_ID: ${SLACK_APPROVED_CHANNEL_ID:-}
+      PROJECT_CONFIRMATION_AUTHORIZED_SLACK_USERS: ${PROJECT_CONFIRMATION_AUTHORIZED_SLACK_USERS:-}
+      ANSWERING_INTERNAL_SECRET: ${ANSWERING_INTERNAL_SECRET:-}
+      KNOWLEDGE_HANDOFF_SECRET: ${KNOWLEDGE_HANDOFF_SECRET:-}
+      KNOWLEDGE_AUTHORITY_SECRET: ${KNOWLEDGE_AUTHORITY_SECRET:-}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+      KNOWLEDGE_CHECKPOINT_FILE: /repo/.data/knowledge-checkpoint.json
+      ANSWERING_IDENTITY_FILE: /repo/import/identities.json
+    volumes:
+      - ./foundation-init.mjs:/repo/foundation-init.mjs:ro
+      - foundation-knowledge-state:/repo/.data
+      - foundation-import-data:/repo/import
+      - foundation-knowledge:/repo/knowledge-base
+    networks: [board-egress]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+
+  knowledge-authority:
+    profiles: [foundation, workspace]
+    build: {context: ../.., dockerfile: services/answering/Dockerfile}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    command: [node, services/answering/dist/src/authority-adapter.js]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3300"
+      HULY_URL: ${HULY_URL:-}
+      HULY_WORKSPACE: ${HULY_WORKSPACE:-}
+      HULY_EMAIL: ${HULY_EMAIL:-}
+      HULY_PASSWORD: ${HULY_PASSWORD:-}
+      KNOWLEDGE_AUTHORITY_SECRET: ${KNOWLEDGE_AUTHORITY_SECRET:-}
+      ANSWERING_IDENTITY_FILE: /repo/import/identities.json
+    networks: [internal, board-egress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3300/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  answering:
+    profiles: [foundation]
+    build: {context: ../.., dockerfile: services/answering/Dockerfile}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3200"
+      ANSWERING_INTERNAL_SECRET: ${ANSWERING_INTERNAL_SECRET:-}
+      ANSWERING_IDENTITY_FILE: /repo/import/identities.json
+      KNOWLEDGE_CHECKPOINT_FILE: /repo/.data/knowledge-checkpoint.json
+      ANSWERING_CONVERSATION_FILE: /repo/.data/conversations.json
+      ANSWERING_CHANNEL_LINK_FILE: /repo/.data/channel-links.json
+      KNOWLEDGE_INCREMENTAL_INBOX_FILE: /repo/.data/knowledge-inbox.json
+      KNOWLEDGE_HANDOFF_SECRET: ${KNOWLEDGE_HANDOFF_SECRET:-}
+      KNOWLEDGE_AUTHORITY_URL: http://knowledge-authority:3300
+      KNOWLEDGE_AUTHORITY_SECRET: ${KNOWLEDGE_AUTHORITY_SECRET:-}
+      NESTERAI_KNOWLEDGE_BASE_ROOT: /repo/knowledge-base
+      DEEPSEEK_API_KEY: ${ANSWERING_DEEPSEEK_API_KEY:-}
+      ANSWERING_LLM_BASE_URL: ${ANSWERING_LLM_BASE_URL:-}
+      ANSWERING_LLM_MODEL: ${ANSWERING_LLM_MODEL:-}
+      ANSWERING_LLM_LIGHT_MODEL: ${ANSWERING_LLM_LIGHT_MODEL:-}
+      TRANSCRIPT_UPLOAD_ENABLED: ${TRANSCRIPT_UPLOAD_ENABLED:-false}
+    volumes:
+      - foundation-knowledge-state:/repo/.data
+      - foundation-import-data:/repo/import:ro
+      - foundation-knowledge:/repo/knowledge-base:ro
+    networks: [internal, model-egress]
+    depends_on:
+      foundation-init: {condition: service_completed_successfully}
+      knowledge-authority: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  member-meetings-init:
+    profiles: [foundation, meetings]
+    build: {context: ../.., dockerfile: services/meeting-ingest/Dockerfile}
+    user: "0:0"
+    restart: "no"
+    read_only: true
+    command: [node, /repo/member-meetings-init.mjs]
+    volumes:
+      - ./member-meetings-init.mjs:/repo/member-meetings-init.mjs:ro
+      - foundation-ingest-data:/repo/.data
+      - foundation-knowledge:/repo/knowledge-base
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: [no-new-privileges:true]
+
+  meeting-ingest:
+    profiles: [foundation, meetings]
+    build: {context: ../.., dockerfile: services/meeting-ingest/Dockerfile}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      MEMBER_MEETINGS_ONLY: ${MEMBER_MEETINGS_ONLY:-false}
+      MEMBER_PORTAL_INTERNAL_TOKEN: ${MEMBER_PORTAL_INTERNAL_TOKEN}
+      KNOWLEDGE_AUTHORITY_URL: ${KNOWLEDGE_AUTHORITY_URL:-http://knowledge-authority:3300}
+      KNOWLEDGE_AUTHORITY_SECRET: ${KNOWLEDGE_AUTHORITY_SECRET}
+      HULY_URL: ${HULY_URL:-}
+      HULY_WORKSPACE: ${HULY_WORKSPACE:-}
+      HULY_EMAIL: ${HULY_EMAIL:-}
+      HULY_PASSWORD: ${HULY_PASSWORD:-}
+      HULY_ACTION_PROJECT: ${HULY_ACTION_PROJECT:-MEET}
+      ATTENDEE_BASE_URL: ${ATTENDEE_BASE_URL:-}
+      ATTENDEE_API_KEY: ${ATTENDEE_API_KEY:-}
+      ATTENDEE_WEBHOOK_SECRET: ${ATTENDEE_WEBHOOK_SECRET:-}
+      ATTENDEE_IDEMPOTENCY_FILE: /repo/.data/attendee-completed.json
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+      SLACK_CONNECTOR_INTERNAL_URL: http://slack-connector:3100
+      PROJECT_CONFIRMATION_AUTHORIZED_SLACK_USERS: ${PROJECT_CONFIRMATION_AUTHORIZED_SLACK_USERS:-}
+      PROJECT_REGISTRY_FILE: /repo/.data/project-registry.json
+      PROJECT_BINDINGS_FILE: /repo/.data/project-bindings.json
+      PROJECT_UNRESOLVED_FILE: /repo/.data/project-unresolved.json
+      COORDINATOR_INTERNAL_URL: http://coordinator:3500
+      COORDINATOR_INTERNAL_TOKEN: ${COORDINATOR_INTERNAL_TOKEN}
+      COORDINATOR_PROJECTS_FILE: /etc/nesterai/projects.json
+      COORDINATOR_HANDOFF_FILE: /repo/.data/coordinator-handoff.json
+      ANSWERING_KNOWLEDGE_URL: http://answering:3200
+      KNOWLEDGE_HANDOFF_SECRET: ${KNOWLEDGE_HANDOFF_SECRET:-}
+      KNOWLEDGE_HANDOFF_OUTBOX_FILE: /repo/.data/knowledge-outbox.json
+      NESTERAI_KNOWLEDGE_BASE_ROOT: /repo/knowledge-base
+      NESTERAI_KNOWLEDGE_BASE_PUSH: "false"
+      TRANSCRIPT_UPLOAD_SECRET: ${TRANSCRIPT_UPLOAD_SECRET:-}
+      OPENAI_API_KEY: ${MEETING_LLM_API_KEY:-}
+      OPENAI_BASE_URL: ${MEETING_LLM_BASE_URL:-}
+      OPENAI_MODEL: ${MEETING_LLM_MODEL:-}
+      CALENDAR_SCHEDULING: ${CALENDAR_SCHEDULING:-false}
+      CALENDAR_ID: ${CALENDAR_ID:-}
+      CALENDAR_BOT_NAME: ${CALENDAR_BOT_NAME:-NesterAI}
+    volumes:
+      - foundation-ingest-data:/repo/.data
+      - foundation-knowledge:/repo/knowledge-base
+      - ${NESTERAI_RUNTIME_CONFIG_DIRECTORY:?Run guided setup to prepare runtime configuration}:/etc/nesterai:ro
+    ports: ["127.0.0.1:${MEETING_INGEST_PORT:-3000}:3000"]
+    networks: [internal, board-egress, model-egress, meeting-egress]
+    depends_on:
+      member-meetings-init: {condition: service_completed_successfully}
+      coordinator: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+  slack-connector:
+    profiles: [foundation]
+    build: {context: ../.., dockerfile: services/slack-connector/Dockerfile}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3100"
+      SLACK_BOT_TOKEN: ${SLACK_BOT_TOKEN:-}
+      SLACK_SIGNING_SECRET: ${SLACK_SIGNING_SECRET:-}
+      SLACK_APP_ID: ${SLACK_APP_ID:-}
+      SLACK_TEAM_ID: ${SLACK_TEAM_ID:-}
+      SLACK_APPROVED_CHANNEL_ID: ${SLACK_APPROVED_CHANNEL_ID:-}
+      INTERNAL_EMAIL_DOMAINS: ${INTERNAL_EMAIL_DOMAINS:-}
+      SLACK_BOT_USER_ID: ${SLACK_BOT_USER_ID:-}
+      SLACK_INBOX_DATABASE_URL: postgresql://nesterai:${POSTGRES_PASSWORD}@workflow-postgres:5432/nesterai
+      SLACK_DELIVERY_FILE: /repo/.data/deliveries.json
+      SLACK_THREAD_OWNERSHIP_FILE: /repo/.data/threads.json
+      SLACK_PENDING_UPLOAD_FILE: /repo/.data/pending-uploads.json
+      SLACK_COORDINATOR_RECEIPTS_DIRECTORY: /repo/.data/coordinator-receipts
+      COORDINATOR_INTERNAL_URL: http://coordinator:3500
+      COORDINATOR_INTERNAL_TOKEN: ${COORDINATOR_INTERNAL_TOKEN}
+      COORDINATOR_PROJECTS_FILE: /etc/nesterai/projects.json
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+      PROJECT_CONFIRMATION_AUTHORIZED_SLACK_USERS: ${PROJECT_CONFIRMATION_AUTHORIZED_SLACK_USERS:-}
+      ANSWERING_INTERNAL_URL: http://answering:3200
+      ANSWERING_INTERNAL_SECRET: ${ANSWERING_INTERNAL_SECRET:-}
+      MEETING_INGEST_INTERNAL_URL: http://meeting-ingest:3000
+      TRANSCRIPT_UPLOAD_SECRET: ${TRANSCRIPT_UPLOAD_SECRET:-}
+    volumes:
+      - foundation-slack-data:/repo/.data
+      - ${NESTERAI_RUNTIME_CONFIG_DIRECTORY:?Run guided setup to prepare runtime configuration}:/etc/nesterai:ro
+    ports: ["127.0.0.1:${SLACK_CONNECTOR_PORT:-3100}:3100"]
+    networks: [internal, slack-egress]
+    depends_on:
+      workflow-postgres: {condition: service_healthy}
+      coordinator: {condition: service_healthy}
+      answering: {condition: service_healthy}
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  execution-data:
+  live-meeting-data:
+  workflow-data:
+  hermes-data:
+  bridge-data:
+  coordinator-data:
+  foundation-knowledge-state:
+  foundation-import-data:
+  foundation-knowledge:
+  foundation-ingest-data:
+  foundation-slack-data:
+  member-data:
+networks:
+  internal: {internal: true}
+  coordinator-egress: {}
+  execution-egress: {}
+  board-egress: {}
+  model-egress: {}
+  meeting-egress: {}
+  slack-egress: {}
+  member-egress: {}

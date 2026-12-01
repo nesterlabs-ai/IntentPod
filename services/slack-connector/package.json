@@ -1,0 +1,28 @@
+{
+  "name": "@nester/slack-connector",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@nester/core": "0.1.0",
+    "@nester/transcript": "0.1.0",
+    "pg": "^8.23.0",
+    "@nester/communication": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.4",
+    "@types/pg": "^8.15.5"
+  }
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "speaker_name": "Ava",
+    "speaker_uuid": "speaker-1",
+    "speaker_user_uuid": "user-1",
+    "speaker_is_host": true,
+    "timestamp_ms": 1786525208000,
+    "duration_ms": 4000,
+    "transcription": { "transcript": "Welcome to the product sync." }
+  },
+  {
+    "speaker_name": "Ben",
+    "speaker_uuid": "speaker-2",
+    "speaker_user_uuid": null,
+    "speaker_is_host": false,
+    "timestamp_ms": 1786525215000,
+    "duration_ms": 2500,
+    "transcription": "Thanks, Ava."
+  }
+]

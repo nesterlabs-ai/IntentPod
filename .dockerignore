@@ -1,0 +1,14 @@
+.git
+.worktrees
+.idea
+.claude
+.data
+.nesterai
+.env
+.env.*
+!.env.example
+dist
+node_modules
+npm-debug.log
+__pycache__
+*.pyc

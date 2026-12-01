@@ -1,0 +1,140 @@
+name: Validate IntentPod distribution
+
+on:
+  push:
+    branches: [main, 'opensource/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pod-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: nesterai
+          POSTGRES_PASSWORD: nesterai-ci-only
+          POSTGRES_DB: nesterai
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nesterai -d nesterai"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      NESTERAI_TEST_POSTGRES_URL: postgresql://nesterai:nesterai-ci-only@127.0.0.1:5432/nesterai
+      WORKFLOW_TEST_DATABASE_URL: postgresql://nesterai:nesterai-ci-only@127.0.0.1:5432/nesterai
+      DELIVERY_TEST_DATABASE_URL: postgresql://nesterai:nesterai-ci-only@127.0.0.1:5432/nesterai
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Force a cold TypeScript build
+        run: npm run build -- --force
+      - name: Test workspace behavior and durable state
+        run: npm test
+      - name: Exercise V3 approvals, memory, budgets and change impact over PostgreSQL and HTTP
+        run: |
+          node scripts/evaluate-v3.mjs
+          node scripts/evaluate-mcp.mjs
+          node scripts/evaluate-members.mjs
+      - name: Test operator, member, CLI and Hermes boundaries
+        run: |
+          npm run test:setup
+          npm run test:model-gateway
+          npm run test:brand
+          npm run test:cli
+          npm run test:member
+          npm run test:hermes
+      - name: Test the installed Pod distribution
+        run: npm run test:distribution
+      - name: Build the single npm package and sanitized source archive
+        run: node scripts/package-npm.mjs .data/distribution
+      - name: Exercise the installed npm entrypoint and resumable setup
+        run: |
+          node scripts/evaluate-install.mjs .data/distribution/npm-package.json .data/evidence/single-package-install.json
+          cp .data/evidence/single-package-install.json .data/distribution/single-package-install.json
+      - name: Verify independent capability installations and preserved state
+        run: node scripts/evaluate-capabilities.mjs .data/evidence/capabilities-docker.json
+      - name: Verify the standalone public source with PostgreSQL and interface checks
+        run: node scripts/verify-source.mjs .data/distribution/npm-package.json
+      - name: Verify packaged identity, source manifest and checksums
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { createHash } from 'node:crypto'
+          import { readFile } from 'node:fs/promises'
+          import { basename } from 'node:path'
+          import { readPackageTarball, verifyRuntime } from './scripts/package-npm.mjs'
+          const metadata = JSON.parse(await readFile('.data/distribution/npm-package.json', 'utf8'))
+          const source = JSON.parse(await readFile('package.json', 'utf8'))
+          const runtime = await verifyRuntime(metadata.runtimeDirectory)
+          assert.equal(metadata.packageName, 'intentpod')
+          assert.equal(metadata.version, source.version)
+          assert.equal(metadata.buildId, runtime.buildId)
+          assert.equal(metadata.publishDryRun, true)
+          const bytes = await readFile(metadata.tarball)
+          assert.equal(createHash('sha256').update(bytes).digest('hex'), metadata.sha256)
+          const entries = readPackageTarball(bytes)
+          const pkg = JSON.parse(entries.get('package/package.json').bytes.toString('utf8'))
+          assert.equal(pkg.name, metadata.packageName)
+          assert.equal(pkg.version, metadata.version)
+          assert.notEqual(pkg.private, true)
+          assert.equal(pkg.bin.intentpod, './intentpod.mjs')
+          assert.equal(pkg.bin.nesterai, './nesterai.mjs')
+          assert.equal(pkg.scripts?.postinstall, undefined)
+          assert.equal(Object.keys(pkg.dependencies ?? {}).length, 0)
+          assert.equal(entries.has('package/runtime/.github/workflows/ci.yml'), true)
+          assert.equal(entries.has('package/runtime/.github/workflows/publish.yml'), true)
+          assert.equal(entries.has('package/runtime/docs/DISTRIBUTION.md'), true)
+          assert.equal(entries.has('package/runtime/.gitignore'), true)
+          const checksum = (await readFile(`${metadata.sourceArchive}.sha256`, 'utf8')).trim().split(/\s+/)[0]
+          assert.equal(createHash('sha256').update(await readFile(metadata.sourceArchive)).digest('hex'), checksum)
+          console.log(JSON.stringify({ package: pkg.name, version: pkg.version, buildId: runtime.buildId, tarball: basename(metadata.tarball), files: entries.size }))
+          NODE
+      - name: Retain reviewable public distribution artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: intentpod-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            .data/distribution/*.tgz
+            .data/distribution/*.tgz.sha256
+            .data/distribution/npm-package.json
+            .data/distribution/single-package-install.json
+            .data/distribution/source/*.tar.gz
+            .data/distribution/source/*.tar.gz.sha256
+
+
+  isolated-execution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build pinned Hermes and prove worker and verifier boundaries with real containers
+        run: node scripts/evaluate-isolation.mjs --build
+      - name: Exercise actual Hermes runtime limits, review and recovery on Linux
+        run: docker run --rm --entrypoint python3 nesterai-isolated-worker:local /opt/nesterai-hermes/tests/run_tests.py --hermes-command '["hermes"]'

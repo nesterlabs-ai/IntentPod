@@ -1,0 +1,12 @@
+# Docker Compose >= 2.24.4 supports !override. Include after compose.yml.
+services:
+  hermes:
+    profiles: [managed-hermes]
+  hermes-bridge:
+    profiles: [managed-hermes]
+  coordinator:
+    depends_on: !override
+      workflow-postgres: {condition: service_healthy}
+    environment:
+      HERMES_BRIDGE_URL: ${HERMES_BRIDGE_URL:?Set the existing authenticated bridge URL}
+      HERMES_BRIDGE_TOKEN: ${HERMES_EXTERNAL_BRIDGE_TOKEN:-${HERMES_BRIDGE_TOKEN}}

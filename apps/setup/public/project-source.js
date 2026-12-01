@@ -1,0 +1,20 @@
+const h=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+export function projectSourceMode(draft){return draft.sourceExplicit?draft.sourceMode:draft.repository?.trim()?'git':draft.folder?.trim()?'folder':draft.sourceMode??'new'}
+export function projectSourcePayload(draft){
+ const sourceMode=projectSourceMode(draft)
+ if(!['new','folder','git'].includes(sourceMode))throw new Error('Choose how to start your project.')
+ if(sourceMode==='git'&&!draft.repository?.trim())throw new Error('Enter the Git repository to connect, or choose Start a new project.')
+ if(sourceMode==='folder'&&!draft.folder?.trim())throw new Error('Enter the existing folder to import on the machine running Pod.')
+ return {sourceMode,...(sourceMode==='git'?{repository:draft.repository.trim()}:sourceMode==='folder'?{folder:draft.folder.trim()}:{})}
+}
+export function renderProjectSource(model){
+ const mode=projectSourceMode(model.projectDraft)
+ return `<fieldset class="project-people"><legend>Project files</legend><div class="field"><label for="project-source-mode">How would you like to start?</label><select id="project-source-mode" data-project-field="sourceMode">${[['new','Start a new project'],['folder','Import an existing local folder'],['git','Connect an existing Git repository']].map(([key,label])=>`<option value="${key}" ${mode===key?'selected':''}>${label}</option>`).join('')}</select></div>${mode==='new'?'<p class="field-hint">Pod creates a persistent working folder and local version history for you. GitHub is optional; you can connect it later.</p>':mode==='folder'?`<div class="field top-gap"><label for="project-folder">Existing folder on the Pod machine</label><input id="project-folder" data-project-field="folder" required value="${h(model.projectDraft.folder)}" placeholder="/Users/you/Projects/my-app"><small>Pod copies the current files into its working folder and starts local version history. Your original folder stays untouched. Common credentials and dependency folders are skipped. To preserve existing Git history, choose Connect an existing Git repository instead.</small></div>`:`<div class="field top-gap"><label for="project-repository">Git repository address or local Git folder</label><input id="project-repository" data-project-field="repository" required value="${h(model.projectDraft.repository)}" placeholder="https://github.com/your-team/project.git"><small>Pod clones the repository into its working folder and preserves its Git history.</small></div>`}<p class="field-hint">Working folders are saved under <code>${h(model.installation?.workspaceDirectory??'this installation’s repositories folder')}</code>. Sarah works there; changes are never published automatically.</p></fieldset>`
+}
+export function renderProjectFiles(project){
+ if(!project.repository?.localPath)return `<div><dt>Git repository</dt><dd>${h(project.repository?.url)}</dd></div>`
+ return `<div><dt>Working folder on the Pod machine</dt><dd><code>${h(project.repository.localPath)}</code></dd></div>`
+}
+export function renderProjectRemote(project,remote){
+ return project.repository?.localPath?`<details class="advanced"><summary>Connect GitHub or another Git remote · optional</summary><p class="field-hint">Save a remote address for this working folder when you are ready. This does not check repository access, upload files, fetch or publish code.</p><p class="field-hint">${remote?remote.url?`Saved remote: ${h(remote.url)}`:remote.configured?'A remote is configured. Inspect its address in the working folder.':'No Git remote connected.':'You can view a saved address before changing it.'}</p><button class="button ghost small" data-project-remote-check="${h(project.id)}">Show saved remote</button><form data-project-remote="${h(project.id)}"><label>Git HTTPS or SSH address<input name="url" required value="${h(remote?.url)}" placeholder="https://github.com/your-team/project.git"></label><button class="button secondary small">Save Git remote</button></form></details>`:''
+}

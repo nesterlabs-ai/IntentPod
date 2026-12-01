@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/huly"
+    },
+    {
+      "path": "../../packages/knowledge"
+    },
+    {
+      "path": "../meeting-ingest"
+    },
+    {
+      "path": "../../packages/wiki"
+    },
+    {
+      "path": "../../packages/transcript"
+    }
+  ]
+}

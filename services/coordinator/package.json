@@ -1,0 +1,31 @@
+{
+  "name": "@nester/coordinator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/src/main.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@nester/delivery": "0.1.0",
+    "@nester/workflow-store": "0.1.0",
+    "@nester/board-mcp": "0.1.0",
+    "@nester/execution-hermes": "0.1.0",
+    "@nester/communication": "0.1.0",
+    "@nester/memory": "0.1.0",
+    "@nester/wiki": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.4"
+  }
+}

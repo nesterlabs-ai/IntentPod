@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#F5F7F7">
+    <title>IntentPod configuration</title>
+    <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/brand/theme.css">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to configuration</a>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="IntentPod home"><img class="brand-wordmark" src="/brand/wordmark.svg" alt="IntentPod" width="128" height="31"><span class="brand-context">Pod console</span></a>
+      <div class="privacy-label"><span class="privacy-dot" aria-hidden="true"></span><span>Private · your Pod host</span></div>
+    </header>
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Pod configuration">
+        <div class="sidebar-heading">WORKSPACE &amp; CONFIGURATION</div>
+        <nav aria-label="Pod navigation"><ol id="step-list" class="step-list"></ol></nav>
+        <div class="sidebar-footer">
+          <div class="agent-mini"><span class="agent-avatar nester-avatar" data-assistant-avatar aria-hidden="true">N</span><div><strong data-assistant-name>NesterAI</strong><span>Coordinates your delivery</span></div></div>
+          <div class="agent-mini"><span class="agent-avatar sarah-avatar" aria-hidden="true">S</span><div><strong>Sarah</strong><span>Builds with Hermes</span></div></div>
+          <p>Your tools. Your models.<br>Your infrastructure.</p>
+        </div>
+      </aside>
+      <main id="main" class="main" tabindex="-1">
+        <div id="session-notice" role="status" aria-live="polite"></div>
+        <div id="wizard" class="wizard"><div class="loading-state"><span class="spinner" aria-hidden="true"></span><h1>Opening your Pod console</h1><p>Checking this installation and loading saved configuration.</p></div></div>
+      </main>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <noscript><div class="noscript">This local setup guide needs JavaScript. Enable it, then reopen the setup link from your terminal.</div></noscript>
+  </body>
+</html>

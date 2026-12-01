@@ -1,0 +1,227 @@
+diff --git a/bots/bot_controller/audio_output_manager.py b/bots/bot_controller/audio_output_manager.py
+index 479267dc..3b17d9ae 100644
+--- a/bots/bot_controller/audio_output_manager.py
++++ b/bots/bot_controller/audio_output_manager.py
+@@ -24,6 +24,8 @@ class AudioOutputManager:
+         self.audio_thread = None
+         self.stop_audio_thread = False
+         self.sleep_time_between_chunks_seconds = sleep_time_between_chunks_seconds
++        self.playback_generation = 0
++        self.playback_lock = threading.RLock()
+ 
+     def _play_audio_chunks(self, audio_data, chunk_size):
+         for i in range(0, len(audio_data), chunk_size):
+@@ -41,8 +43,9 @@ class AudioOutputManager:
+         self.stop_audio_thread = False
+ 
+     def start_playing_audio_media_request(self, audio_media_request):
+-        # Stop any existing audio playback
+-        self._stop_audio_thread()
++        with self.playback_lock:
++            generation = self.playback_generation
++            self._stop_audio_thread()
+ 
+         if audio_media_request.media_blob:
+             # Handle raw audio blob case
+@@ -59,19 +62,20 @@ class AudioOutputManager:
+             self.currently_playing_audio_media_request_raw_audio_pcm_bytes = audio_blob
+             self.currently_playing_audio_media_request_duration_ms = duration_ms
+ 
+-        self.currently_playing_audio_media_request = audio_media_request
+-        self.currently_playing_audio_media_request_started_at = time.time()
++        # A cancellation during TTS generation must not restart old audio after
++        # the controller already acknowledged that it stopped.
++        with self.playback_lock:
++            if generation != self.playback_generation:
++                return
++            self.currently_playing_audio_media_request = audio_media_request
++            self.currently_playing_audio_media_request_started_at = time.time()
+ 
+-        bytes_per_sample = 2
+-        # Start audio playback in a new thread
+-        self.audio_thread = threading.Thread(
+-            target=self._play_audio_chunks,
+-            args=(
+-                self.currently_playing_audio_media_request_raw_audio_pcm_bytes,
+-                self.SAMPLE_RATE * bytes_per_sample,
+-            ),
+-        )
+-        self.audio_thread.start()
++            bytes_per_sample = 2
++            self.audio_thread = threading.Thread(
++                target=self._play_audio_chunks,
++                args=(self.currently_playing_audio_media_request_raw_audio_pcm_bytes, self.SAMPLE_RATE * bytes_per_sample),
++            )
++            self.audio_thread.start()
+ 
+     def currently_playing_audio_media_request_is_finished(self):
+         if not self.currently_playing_audio_media_request or not self.currently_playing_audio_media_request_started_at:
+@@ -82,9 +86,11 @@ class AudioOutputManager:
+         return False
+ 
+     def clear_currently_playing_audio_media_request(self):
+-        self._stop_audio_thread()
+-        self.currently_playing_audio_media_request = None
+-        self.currently_playing_audio_media_request_started_at = None
++        with self.playback_lock:
++            self.playback_generation += 1
++            self._stop_audio_thread()
++            self.currently_playing_audio_media_request = None
++            self.currently_playing_audio_media_request_started_at = None
+ 
+     def monitor_currently_playing_audio_media_request(self):
+         if self.currently_playing_audio_media_request_is_finished():
+diff --git a/bots/bot_controller/bot_controller.py b/bots/bot_controller/bot_controller.py
+index 28b0bb1c..b4d16855 100644
+--- a/bots/bot_controller/bot_controller.py
++++ b/bots/bot_controller/bot_controller.py
+@@ -1748,7 +1748,22 @@ class BotController:
+     def on_message_from_websocket_audio(self, message_json: str):
+         try:
+             message = json.loads(message_json)
++            if message.get("trigger") == "nesterai.stop_audio":
++                generation = message.get("generation")
++                if message.get("bot_id") != self.bot_in_db.object_id or type(generation) is not int or generation < getattr(self, "nesterai_audio_generation", 0):
++                    return
++                self.nesterai_audio_generation = generation
++                self.audio_output_manager.clear_currently_playing_audio_media_request()
++                realtime_stopped = self.realtime_audio_output_manager.clear()
++                self.bot_in_db.media_requests.filter(media_type=BotMediaRequestMediaTypes.AUDIO, state__in=[BotMediaRequestStates.ENQUEUED, BotMediaRequestStates.PLAYING]).update(state=BotMediaRequestStates.DROPPED)
++                adapter_stopped = getattr(self.adapter, "stop_raw_audio", lambda: False)() is True
++                acknowledgement = {"trigger": "nesterai.audio_stopped", "bot_id": self.bot_in_db.object_id, "requestId": message.get("requestId"), "stopped": bool(realtime_stopped and adapter_stopped)}
++                self.websocket_client_manager.send_per_participant_audio(acknowledgement)
++                return
+             if message["trigger"] == RealtimeTriggerTypes.type_to_api_code(RealtimeTriggerTypes.BOT_OUTPUT_AUDIO_CHUNK):
++                generation = message["data"].get("nesterai_generation")
++                if generation is not None and generation < getattr(self, "nesterai_audio_generation", 0):
++                    return
+                 chunk = b64decode(message["data"]["chunk"])
+                 sample_rate = message["data"]["sample_rate"]
+                 self.realtime_audio_output_manager.add_chunk(chunk, sample_rate)
+diff --git a/bots/bot_controller/bot_websocket_client.py b/bots/bot_controller/bot_websocket_client.py
+index 0d0d4f08..316ef639 100644
+--- a/bots/bot_controller/bot_websocket_client.py
++++ b/bots/bot_controller/bot_websocket_client.py
+@@ -49,7 +49,7 @@ class BotWebsocketClient:
+         return self.connection_state != self.NOT_STARTED
+ 
+     def start(self):
+-        logger.info(f"Starting BotWebsocketClient for url {self.websocket_url}")
++        logger.info("Starting configured bot websocket connection")
+         self._start_connection_thread()
+ 
+     def cleanup(self):
+diff --git a/bots/bot_controller/realtime_audio_output_manager.py b/bots/bot_controller/realtime_audio_output_manager.py
+index bea74d40..204c7014 100644
+--- a/bots/bot_controller/realtime_audio_output_manager.py
++++ b/bots/bot_controller/realtime_audio_output_manager.py
+@@ -57,6 +57,18 @@ class RealtimeAudioOutputManager:
+             self.add_chunk_inner(self.inner_chunk_buffer[:chunk_size_bytes], sample_rate)
+             self.inner_chunk_buffer = self.inner_chunk_buffer[chunk_size_bytes:]
+ 
++    def clear(self):
++        self.stop_audio_thread = True
++        if self.audio_thread and self.audio_thread.is_alive():
++            self.audio_thread.join(timeout=2)
++        self.inner_chunk_buffer = b""
++        while True:
++            try:
++                self.audio_queue.get_nowait()
++            except queue.Empty:
++                break
++        return not self.audio_thread or not self.audio_thread.is_alive()
++
+     def add_chunk_inner(self, chunk, sample_rate):
+         """Add a single chunk of PCM audio to the stream buffer."""
+         self.audio_queue.put((chunk, sample_rate))
+@@ -107,7 +119,7 @@ class RealtimeAudioOutputManager:
+     def upsample_chunk_to_output_sample_rate(self, chunk, sample_rate):
+         # If sample rates are the same, no upsampling needed
+         if sample_rate == self.output_sample_rate:
+-            return chunk, sample_rate
++            return chunk
+ 
+         # Calculate upsampling ratio
+         ratio = self.output_sample_rate // sample_rate
+diff --git a/bots/web_bot_adapter/shared_chromedriver_payload.js b/bots/web_bot_adapter/shared_chromedriver_payload.js
+index 0dc8db7e..797f43e7 100644
+--- a/bots/web_bot_adapter/shared_chromedriver_payload.js
++++ b/bots/web_bot_adapter/shared_chromedriver_payload.js
+@@ -780,6 +780,9 @@ class BotOutputManager {
+         source.buffer = audioBuffer;
+         source.connect(this.gainNode); // -> gain node -> mic track
+     
++        this.nesteraiAudioSources ??= new Set();
++        this.nesteraiAudioSources.add(source);
++        source.onended = () => this.nesteraiAudioSources.delete(source);
+         source.start(this.nextPlayTime);
+         this.nextPlayTime += duration;
+     
+@@ -787,12 +790,26 @@ class BotOutputManager {
+         const timeUntilNextProcessMs =
+             (this.nextPlayTime - currentTime) * 1000 * 0.8;
+     
+-        setTimeout(
++        this.nesteraiAudioProcessTimer = setTimeout(
+             () => this._processAudioQueue(),
+             Math.max(0, timeUntilNextProcessMs)
+         );
+     }
+ 
++    stopPCMAudio() {
++        clearTimeout(this.nesteraiAudioProcessTimer);
++        clearTimeout(this.turnOffMicTimeout);
++        this.audioQueue = [];
++        for (const source of this.nesteraiAudioSources ?? []) {
++            try { source.stop(); source.disconnect(); } catch {}
++        }
++        this.nesteraiAudioSources?.clear();
++        this.isPlayingAudioQueue = false;
++        this.nextPlayTime = 0;
++        this.disableMic();
++        return true;
++    }
++
+     getAudioContextDestination() {
+         return this.audioContext?.destination;
+     }
+@@ -909,4 +926,4 @@ class BotOutputManager {
+             });
+         }, 60000);
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/bots/web_bot_adapter/web_bot_adapter.py b/bots/web_bot_adapter/web_bot_adapter.py
+index a2c41270..4c764394 100644
+--- a/bots/web_bot_adapter/web_bot_adapter.py
++++ b/bots/web_bot_adapter/web_bot_adapter.py
+@@ -1072,6 +1072,11 @@ class WebBotAdapter(BotAdapter):
+             list(image_bytes),
+         )
+ 
++    def stop_raw_audio(self):
++        if not self.driver:
++            return False
++        return self.driver.execute_script("return window.botOutputManager.stopPCMAudio();") is True
++
+     def send_raw_audio(self, bytes, sample_rate):
+         """
+         Sends raw audio bytes to the Google Meet call.
+diff --git a/bots/zoom_bot_adapter/zoom_bot_adapter.py b/bots/zoom_bot_adapter/zoom_bot_adapter.py
+index bf1870c5..d2cac56a 100644
+--- a/bots/zoom_bot_adapter/zoom_bot_adapter.py
++++ b/bots/zoom_bot_adapter/zoom_bot_adapter.py
+@@ -872,6 +872,12 @@ class ZoomBotAdapter(BotAdapter):
+                 logger.info("Cannot unmute audio by self")
+         self.send_raw_audio_unmute_ticker += 1
+ 
++    def stop_raw_audio(self):
++        if self.my_participant_id is None or self.audio_ctrl is None:
++            return False
++        self.send_raw_audio_unmute_ticker = 0
++        return self.audio_ctrl.MuteAudio(self.my_participant_id, True) == zoom.SDKERR_SUCCESS
++
+     def send_raw_audio(self, bytes, sample_rate):
+         self.periodically_unmute_audio()
+ 

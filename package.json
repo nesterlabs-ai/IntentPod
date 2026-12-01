@@ -1,0 +1,56 @@
+{
+  "name": "intentpod-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "IntentPod: a self-hosted AI software factory with shared knowledge, meetings and coding agents",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -b packages/* services/*",
+    "start": "node tools/cli/intentpod.mjs",
+    "test": "npm run build && vitest run --workspace vitest.workspace.ts",
+    "test:watch": "vitest --workspace vitest.workspace.ts",
+    "evaluate": "npm run build --workspace @nester/core --workspace @nester/meeting-ingest --workspace @nester/answering && node scripts/evaluate.mjs && npm exec --workspace @nester/answering -- vitest run test/answering-service.test.ts test/model-runtime.test.ts -t 'typed paraphrase constraints|corrective follow-up|organisation-learning|synthesizes selected declarative propositions|rejects a synthesized polarity reversal'",
+    "evaluate:live": "npm run build --workspace @nester/answering && node scripts/evaluate-live.mjs",
+    "setup": "node tools/cli/intentpod.mjs setup",
+    "nesterai": "node tools/cli/nesterai.mjs",
+    "evaluate:delivery": "npm run build && node scripts/evaluate-delivery.mjs",
+    "test:hermes": "python3 integrations/hermes/tests/run_tests.py",
+    "package:release": "node scripts/package-release.mjs",
+    "test:cli": "node --test tools/cli/test/*.test.mjs",
+    "test:setup": "node --test apps/setup/test/*.test.mjs",
+    "evaluate:setup": "npm run build && node scripts/evaluate-setup.mjs",
+    "test:member": "node --test apps/member-portal/test/*.test.mjs",
+    "evaluate:members": "npm run build && node scripts/evaluate-members.mjs",
+    "evaluate:mcp": "npm run build && node scripts/evaluate-mcp.mjs",
+    "package:npm": "node scripts/package-npm.mjs",
+    "test:distribution": "node --test tools/distribution/*.test.mjs",
+    "evaluate:install": "node scripts/evaluate-install.mjs",
+    "test:brand": "node --test tools/brand/test/*.test.mjs",
+    "evaluate:v3": "npm run build && node scripts/evaluate-v3.mjs",
+    "evaluate:isolation": "node scripts/evaluate-isolation.mjs --build",
+    "test:model-gateway": "node --test apps/model-gateway/test/*.test.mjs",
+    "verify:readiness": "node scripts/verify-readiness.mjs",
+    "test:docs": "node scripts/check-docs.mjs",
+    "evaluate:capabilities": "npm run build && node scripts/evaluate-capabilities.mjs",
+    "intentpod": "node tools/cli/intentpod.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.4"
+  },
+  "license": "MIT",
+  "overrides": {
+    "markdown-it": "14.3.3",
+    "prosemirror-view": "1.42.9",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "projects": [
+    {
+      "id": "example",
+      "name": "Example project",
+      "board": {"provider": "huly", "workspaceId": "your-workspace", "projectId": "your-project-id"},
+      "repository": {"url": "https://github.com/your-organization/your-project.git", "baseBranch": "main", "workspacePath": "/workspaces/your-project"},
+      "execution": {"profile": "sarah", "maxRuntimeSeconds": 1800, "maxRetries": 2},
+      "communication": {"provider": "slack", "channelId": "your-channel-id"},
+      "approverIds": ["your-actor-id"],
+      "reviewerIds": ["your-independent-reviewer-id"],
+      "releaseApproverIds": ["your-release-approver-id"],
+      "policyRevision": "1"
+    }
+  ]
+}

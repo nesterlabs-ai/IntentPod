@@ -1,0 +1,10 @@
+# Core delivery notifications and approval actions without the legacy answering stack.
+services:
+  slack-connector:
+    profiles: [slack, foundation]
+    depends_on: !override
+      workflow-postgres: {condition: service_healthy}
+      coordinator: {condition: service_healthy}
+    environment:
+      ANSWERING_INTERNAL_URL: ''
+      MEETING_INGEST_INTERNAL_URL: ''

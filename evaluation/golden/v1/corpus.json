@@ -1,0 +1,99 @@
+{
+  "version": "1",
+  "thresholds": { "summaryKeywordRecall": 1, "actionItemRecall": 1, "evidenceCoverage": 1 },
+  "fixtures": [
+    {
+      "id": "synthetic-planning-001",
+      "source": "zoom",
+      "meeting": {
+        "id": "golden-planning-001",
+        "topic": "Sandbox planning",
+        "participants": ["Ava", "Ben"],
+        "start": "2026-08-12T09:00:05.000Z",
+        "end": "2026-08-12T09:30:00.000Z",
+        "utterances": [
+          { "speaker": "Ava", "ts": "2026-08-12T09:00:08.000Z", "text": "We will ship the sandbox on Friday." },
+          { "speaker": "Ben", "ts": "2026-08-12T09:00:15.000Z", "text": "I will prepare the migration checklist by Thursday." }
+        ]
+      },
+      "expected": {
+        "summary": "The team committed to the sandbox shipment and migration checklist.",
+        "summaryKeywords": ["sandbox", "migration"],
+        "actionItems": [{ "description": "prepare the migration checklist by Thursday", "evidenceIds": ["ev_9a841907fd8a1a9e"] }]
+      },
+      "modelOutput": {
+        "summary": "The team committed to the sandbox shipment and migration checklist.",
+        "claims": [],
+        "keyDiscussions": [{ "topic": "Delivery plan", "points": ["The sandbox and migration checklist have committed delivery dates."] }],
+        "insights": [],
+        "participantHighlights": [
+          { "participant": "Ava", "bullets": ["Committed to the sandbox shipment."] },
+          { "participant": "Ben", "bullets": ["Committed to preparing the migration checklist."] }
+        ],
+        "actionItems": [{ "owner": "Ben", "description": "prepare the migration checklist by Thursday", "utterance": 1 }]
+      }
+    },
+    {
+      "id": "synthetic-risk-001",
+      "source": "zoom",
+      "meeting": {
+        "id": "golden-risk-001",
+        "topic": "Production access",
+        "participants": ["Mira"],
+        "start": "2026-08-13T10:00:00.000Z",
+        "end": "2026-08-13T10:20:00.000Z",
+        "utterances": [
+          { "speaker": "Mira", "ts": "2026-08-13T10:02:00.000Z", "text": "Client approval is still required before production access." }
+        ]
+      },
+      "expected": {
+        "summary": "Production access remains blocked on client approval.",
+        "summaryKeywords": ["production", "approval"],
+        "actionItems": []
+      },
+      "modelOutput": {
+        "summary": "Production access remains blocked on client approval.",
+        "claims": [],
+        "keyDiscussions": [{ "topic": "Access dependency", "points": ["Client approval is still required before production access."] }],
+        "insights": ["Production access remains blocked on an external approval."],
+        "participantHighlights": [{ "participant": "Mira", "bullets": ["Identified the client approval dependency."] }],
+        "actionItems": []
+      }
+    },
+    {
+      "id": "synthetic-negation-request-001",
+      "source": "zoom",
+      "meeting": {
+        "id": "golden-negation-request-001",
+        "topic": "Vendor decision",
+        "participants": ["Mira", "Ava"],
+        "start": "2026-08-14T10:00:00.000Z",
+        "end": "2026-08-14T10:10:00.000Z",
+        "utterances": [
+          { "speaker": "Mira", "ts": "2026-08-14T10:02:00.000Z", "text": "We did not approve Vendor Alpha." },
+          { "speaker": "Mira", "ts": "2026-08-14T10:03:00.000Z", "text": "Ava, can you send the vendor a response?" }
+        ]
+      },
+      "expected": {
+        "summary": "Vendor Alpha was not approved and a response was requested.",
+        "summaryKeywords": ["not approved", "requested"],
+        "actionItems": [],
+        "boundary": { "claimCount": 0, "actionItemCount": 0, "droppedClaims": 1, "droppedActionItems": 1 }
+      },
+      "modelOutput": {
+        "summary": "Vendor Alpha was not approved and a response was requested.",
+        "claims": [{
+          "utterance": 0,
+          "claim": { "version": 1, "kind": "decision", "topic": "Vendor Alpha", "outcome": "approved", "detail": "Vendor Alpha was approved." }
+        }],
+        "keyDiscussions": [{ "topic": "Vendor decision", "points": ["Vendor Alpha was not approved."] }],
+        "insights": [],
+        "participantHighlights": [
+          { "participant": "Mira", "bullets": ["Reported the decision and asked for a response."] },
+          { "participant": "Ava", "bullets": [] }
+        ],
+        "actionItems": [{ "owner": "Ava", "description": "send the vendor a response", "utterance": 1 }]
+      }
+    }
+  ]
+}

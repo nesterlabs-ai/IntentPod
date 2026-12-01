@@ -1,0 +1,28 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "include": [
+    "src/**/*.ts",
+    "test/**/*.ts"
+  ],
+  "references": [
+    {
+      "path": "../../packages/core"
+    },
+    {
+      "path": "../../packages/attendee"
+    },
+    {
+      "path": "../../packages/huly"
+    },
+    {
+      "path": "../../packages/wiki"
+    },
+    {
+      "path": "../../packages/transcript"
+    }
+  ]
+}

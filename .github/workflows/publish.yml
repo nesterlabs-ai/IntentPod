@@ -1,0 +1,200 @@
+name: Publish IntentPod package
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Exact package version; run this workflow from its matching vVERSION tag'
+        required: true
+        type: string
+      dist-tag:
+        description: 'npm distribution tag (use next for prereleases)'
+        required: true
+        default: latest
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pod-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: nesterai
+          POSTGRES_PASSWORD: nesterai-ci-only
+          POSTGRES_DB: nesterai
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U nesterai -d nesterai"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      NESTERAI_TEST_POSTGRES_URL: postgresql://nesterai:nesterai-ci-only@127.0.0.1:5432/nesterai
+      WORKFLOW_TEST_DATABASE_URL: postgresql://nesterai:nesterai-ci-only@127.0.0.1:5432/nesterai
+      DELIVERY_TEST_DATABASE_URL: postgresql://nesterai:nesterai-ci-only@127.0.0.1:5432/nesterai
+    outputs:
+      version: ${{ steps.artifact.outputs.version }}
+      sha256: ${{ steps.artifact.outputs.sha256 }}
+      filename: ${{ steps.artifact.outputs.filename }}
+      dist-tag: ${{ steps.identity.outputs['dist-tag'] }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Require the exact public release tag and version
+        id: identity
+        env:
+          REQUESTED_VERSION: ${{ inputs.version || github.event.release.tag_name }}
+          REQUESTED_DIST_TAG: ${{ inputs['dist-tag'] || (github.event.release.prerelease && 'next' || 'latest') }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { appendFile, readFile } from 'node:fs/promises'
+          const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+          assert.match(version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/)
+          assert.equal(process.env.GITHUB_REF, `refs/tags/v${version}`, 'Publish from the exact vVERSION tag, never a branch')
+          assert.equal(process.env.REQUESTED_VERSION.replace(/^v/, ''), version, 'Requested/release version must match package.json')
+          const tag = process.env.REQUESTED_DIST_TAG
+          assert.match(tag, /^[A-Za-z][A-Za-z0-9_-]{0,39}$/)
+          assert.ok(!version.includes('-') || tag !== 'latest', 'Prereleases must use a non-latest dist-tag')
+          await appendFile(process.env.GITHUB_OUTPUT, `dist-tag=${tag}\n`)
+          NODE
+      - run: npm ci --ignore-scripts
+      - run: npm run build -- --force
+      - run: npm test
+      - name: Exercise V3 and provider-neutral delivery over PostgreSQL and HTTP
+        run: |
+          node scripts/evaluate-v3.mjs
+          node scripts/evaluate-mcp.mjs
+          node scripts/evaluate-members.mjs
+      - name: Verify Pod boundaries and packaging
+        run: |
+          npm run test:setup
+          npm run test:model-gateway
+          npm run test:brand
+          npm run test:cli
+          npm run test:member
+          npm run test:hermes
+          npm run test:distribution
+      - name: Build and dry-run the public package
+        env:
+          NESTERAI_PACKAGE_REPOSITORY: https://github.com/${{ github.repository }}
+        run: node scripts/package-npm.mjs .data/distribution
+      - name: Exercise the installed npm entrypoint and resumable setup
+        run: |
+          node scripts/evaluate-install.mjs .data/distribution/npm-package.json .data/evidence/single-package-install.json
+          cp .data/evidence/single-package-install.json .data/distribution/single-package-install.json
+      - name: Verify independent capability installations and preserved state
+        run: node scripts/evaluate-capabilities.mjs .data/evidence/capabilities-docker.json
+      - name: Verify the standalone public source with PostgreSQL and interface checks
+        run: node scripts/verify-source.mjs .data/distribution/npm-package.json
+      - name: Record the verified artifact identity
+        id: artifact
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { createHash } from 'node:crypto'
+          import { appendFile, readFile } from 'node:fs/promises'
+          import { basename } from 'node:path'
+          import { readPackageTarball, verifyRuntime } from './scripts/package-npm.mjs'
+          const metadata = JSON.parse(await readFile('.data/distribution/npm-package.json', 'utf8'))
+          const { version } = JSON.parse(await readFile('package.json', 'utf8'))
+          assert.equal(metadata.packageName, 'intentpod')
+          assert.equal(metadata.version, version)
+          assert.equal(metadata.publishDryRun, true)
+          assert.equal((await verifyRuntime(metadata.runtimeDirectory)).buildId, metadata.buildId)
+          const bytes = await readFile(metadata.tarball)
+          assert.equal(createHash('sha256').update(bytes).digest('hex'), metadata.sha256)
+          const pkg = JSON.parse(readPackageTarball(bytes).get('package/package.json').bytes.toString('utf8'))
+          assert.equal(pkg.name, metadata.packageName)
+          assert.equal(pkg.version, version)
+          assert.equal(pkg.repository.url.replace(/^git\+/, '').replace(/\.git$/, ''), `https://github.com/${process.env.GITHUB_REPOSITORY}`)
+          await appendFile(process.env.GITHUB_OUTPUT, `version=${version}\nsha256=${metadata.sha256}\nfilename=${basename(metadata.tarball)}\n`)
+          NODE
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: validated-pod-release
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            .data/distribution/*.tgz
+            .data/distribution/*.tgz.sha256
+            .data/distribution/npm-package.json
+            .data/distribution/single-package-install.json
+            .data/distribution/source/*.tar.gz
+            .data/distribution/source/*.tar.gz.sha256
+
+  isolated-execution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Verify isolated execution, independent checks and actual Hermes recovery
+        run: |
+          node scripts/evaluate-isolation.mjs --build
+          docker run --rm --entrypoint python3 nesterai-isolated-worker:local /opt/nesterai-hermes/tests/run_tests.py --hermes-command '["hermes"]'
+
+  publish:
+    needs: [validate, isolated-execution]
+    if: vars.NESTERAI_NPM_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: validated-pod-release
+          path: distribution
+      - name: Check the trusted-publishing toolchain and exact approved tarball
+        env:
+          EXPECTED_SHA256: ${{ needs.validate.outputs.sha256 }}
+          EXPECTED_FILENAME: ${{ needs.validate.outputs.filename }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict'
+          import { execFileSync } from 'node:child_process'
+          import { createHash } from 'node:crypto'
+          import { readFile } from 'node:fs/promises'
+          import { basename, join } from 'node:path'
+          const [major, minor, patch] = execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim().split('.').map(Number)
+          assert.ok(major > 11 || major === 11 && (minor > 5 || minor === 5 && patch >= 1), 'Trusted publishing requires npm >=11.5.1')
+          assert.equal(basename(process.env.EXPECTED_FILENAME), process.env.EXPECTED_FILENAME)
+          assert.equal(createHash('sha256').update(await readFile(join('distribution', process.env.EXPECTED_FILENAME))).digest('hex'), process.env.EXPECTED_SHA256)
+          NODE
+      - name: Publish the single verified package using npm OIDC provenance
+        env:
+          PACKAGE_FILE: ${{ needs.validate.outputs.filename }}
+          DIST_TAG: ${{ needs.validate.outputs['dist-tag'] }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: npm publish "distribution/$PACKAGE_FILE" --access public --provenance --ignore-scripts --tag "$DIST_TAG"
+

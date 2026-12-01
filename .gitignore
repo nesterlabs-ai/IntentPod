@@ -1,0 +1,25 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.npmrc
+.venv/
+__pycache__/
+*.pyc
+*.key
+id_rsa
+id_ed25519
+.data/
+.nesterai/
+.worktrees/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.idea/
+
+# Local editor and agent state
+.claude/
+.codex/
+.agents/
+.review/

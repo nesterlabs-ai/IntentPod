@@ -1,0 +1,164 @@
+@font-face {
+  font-family: "DM Sans";
+  src: url("/brand/dm-sans.ttf") format("truetype");
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --type-family-sans: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --type-family-code: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --type-caption: .75rem;
+  --type-label: .8125rem;
+  --type-body: .875rem;
+  --type-card-title: .9375rem;
+  --type-subheading: 1rem;
+  --type-section: 1.125rem;
+  --type-page: clamp(1.375rem, 1.15rem + .8vw, 1.75rem);
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --leading-heading: 1.25;
+  --leading-control: 1.4;
+  --leading-reading: 1.55;
+  font-family: var(--type-family-sans);
+  font-size: 100%;
+  font-optical-sizing: auto;
+  --color-quartz: #F5F7F7;
+  --color-alabaster: #E2E6E7;
+  --color-onyx: #0F110C;
+  --color-basalt: #1E221C;
+  --color-racing: #E20000;
+  --color-signal: #FF0000;
+  --color-white: #FFFFFF;
+
+  /* Status colors stay independent of the red brand palette. */
+  --status-success: #166534;
+  --status-success-soft: #F0FDF4;
+  --status-success-border: #86EFAC;
+  --status-success-solid: #15803D;
+  --status-info: #1D4ED8;
+  --status-info-soft: #EFF6FF;
+  --status-info-border: #93C5FD;
+  --status-warning: #854D0E;
+  --status-warning-soft: #FFFBEB;
+  --status-warning-border: #FCD34D;
+  --status-error: #6B21A8;
+  --status-error-soft: #FAF5FF;
+  --status-error-border: #D8B4FE;
+  --color-border: rgba(15, 17, 12, .24);
+}
+
+body {
+  font-size: var(--type-body);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-reading);
+  font-feature-settings: "calt" 1;
+  font-synthesis: none;
+}
+
+h1, h2, h3, h4 { font-weight: var(--weight-semibold); line-height: var(--leading-heading); }
+h1 { font-size: var(--type-page); }
+h2 { font-size: var(--type-section); }
+h3, h4 { font-size: var(--type-subheading); }
+button, input, select, textarea { font: inherit; }
+button { font-weight: var(--weight-medium); }
+input, select, textarea { font-size: var(--type-body); font-weight: var(--weight-regular); line-height: var(--leading-control); }
+small { font-size: var(--type-caption); }
+strong, b { font-weight: var(--weight-semibold); }
+code, pre, kbd, samp { font-family: var(--type-family-code); }
+
+.brand-wordmark {
+  display: block;
+  width: 104px;
+  height: auto;
+  aspect-ratio: 500 / 120;
+  flex: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A light version of the dotted cover, with a signal travelling down each trace. */
+:root {
+  --pod-trace-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='212' height='92' viewBox='0 0 212 92'%3E%3Cpath d='M0 18h64l34 34h95M0 38h56l32 32h66M0 58h44l24 24h38' fill='none' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
+  --pod-grid: radial-gradient(circle, #929e96 0.8px, transparent 1px);
+}
+.pod-masthead {
+  position: relative;
+  isolation: isolate;
+  --trace-width: clamp(60px, 17%, 212px);
+  background-color: #f9fbf8;
+  background-image: radial-gradient(ellipse 47% 115% at center, #fff 34%, transparent 100%), var(--pod-grid);
+  background-size: auto, 12px 12px;
+  border: 1px solid #bdc6bf;
+  border-radius: 9px;
+  min-block-size: 96px;
+  align-content: center;
+  padding: 6px calc(var(--trace-width) + 8px);
+  margin-block-end: 12px;
+  text-align: center;
+}
+.pod-masthead::before, .pod-masthead::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  width: var(--trace-width);
+  aspect-ratio: 212 / 92;
+  top: 50%;
+  /* Red square terminals sit at the ends of the three masked traces. */
+  background:
+    linear-gradient(var(--color-racing), var(--color-racing)) 92% 57% / 5px 5px no-repeat,
+    linear-gradient(var(--color-racing), var(--color-racing)) 74% 78% / 5px 5px no-repeat,
+    linear-gradient(var(--color-racing), var(--color-racing)) 50% 92% / 5px 5px no-repeat,
+    linear-gradient(100deg, #7b8880 36%, #e20000 47%, #e20000 53%, #7b8880 64%) 100% 0 / 320% 100%;
+  mask-image: var(--pod-trace-mask), linear-gradient(#000 0 0), linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-size: 100% 100%, 5px 5px, 5px 5px, 5px 5px;
+  mask-position: center, 92% 57%, 74% 78%, 50% 92%;
+  mask-repeat: no-repeat;
+}
+.pod-masthead::before { left: 0; transform: translateY(-25%); }
+.pod-masthead::after { right: 0; transform: translateY(-76%) rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .pod-masthead::before, .pod-masthead::after { animation: pod-trace-pass 1.9s ease-in-out 2; }
+  .pod-masthead::after { animation-delay: .35s; }
+}
+@keyframes pod-trace-pass {
+  from { background-position: 92% 57%, 74% 78%, 50% 92%, 100% 0; }
+  to { background-position: 92% 57%, 74% 78%, 50% 92%, 0% 0; }
+}
+.pod-masthead h1 {
+  margin: 0;
+  font-size: var(--type-page);
+  font-weight: 630;
+  line-height: 1.08;
+  letter-spacing: -.036em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.pod-masthead :is(.intro, .page-intro) { margin: 5px auto 0; line-height: 1.4; max-width: 70ch; text-wrap: pretty; }
+.pod-masthead .eyebrow { justify-content: center; margin: 0 0 3px; line-height: 1.3; color: var(--color-racing); }
+.brand-context, .sidebar-label, .sidebar-heading, .pod-masthead .eyebrow { font-family: var(--type-family-code); }
+@media (max-width: 760px) {
+  .pod-masthead {
+    --trace-width: 54px;
+    padding: 8px 17px;
+    background-size: auto, 10px 10px;
+    background-image: linear-gradient(90deg, transparent, #fcfdfa 15% 85%, transparent), var(--pod-grid);
+  }
+  .pod-masthead::before { top: auto; bottom: 0; transform: none; }
+  .pod-masthead::after { top: 0; transform: rotate(180deg); }
+}
+
+@media (max-height: 620px) {
+  .pod-masthead { min-block-size: 72px; padding-block: 6px; }
+  .pod-masthead :is(.eyebrow, .page-intro, .intro) { margin-block: 2px; }
+}

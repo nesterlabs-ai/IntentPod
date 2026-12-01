@@ -1,0 +1,32 @@
+{
+  "name": "@nester/answering",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "start": "node dist/src/main.js",
+    "backfill": "node dist/src/backfill.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@langchain/langgraph": "1.4.12",
+    "@nester/core": "0.1.0",
+    "@nester/huly": "0.1.0",
+    "@nester/knowledge": "0.1.0",
+    "@nester/wiki": "0.1.0",
+    "@nester/transcript": "0.1.0"
+  },
+  "devDependencies": {
+    "@nester/meeting-ingest": "0.1.0",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.4"
+  }
+}

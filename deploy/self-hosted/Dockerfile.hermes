@@ -1,0 +1,50 @@
+FROM python:3.12-slim-bookworm AS sqlite-build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN curl --fail --show-error --location --retry 3 --output /tmp/sqlite.tar.gz https://sqlite.org/2026/sqlite-autoconf-3530400.tar.gz \
+    && echo "0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c  /tmp/sqlite.tar.gz" | sha256sum --check \
+    && tar -xzf /tmp/sqlite.tar.gz -C /tmp \
+    && cd /tmp/sqlite-autoconf-3530400 \
+    && CFLAGS="-O2 -DSQLITE_ENABLE_FTS5 -DSQLITE_ENABLE_FTS3 -DSQLITE_ENABLE_UNLOCK_NOTIFY -DSQLITE_THREADSAFE=1" ./configure --prefix=/opt/sqlite-fixed --disable-static \
+    && make -j2 && make install
+FROM node:22-bookworm-slim AS node
+FROM python:3.12-slim-bookworm
+ARG HERMES_REVISION=fa83af3f9a42790730b8966ff67e7d9fb627899f
+ARG NESTERAI_UID=10001
+ARG NESTERAI_GID=10001
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl ripgrep procps build-essential \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=sqlite-build /opt/sqlite-fixed/lib/libsqlite3.so.3.53.4 /usr/local/lib/
+RUN ln -sf libsqlite3.so.3.53.4 /usr/local/lib/libsqlite3.so.0 \
+    && printf '/usr/local/lib\n' > /etc/ld.so.conf.d/000-sqlite-fixed.conf \
+    && ldconfig \
+    && python3 -c "import sqlite3; assert sqlite3.sqlite_version_info >= (3,51,3); c=sqlite3.connect(':memory:'); c.execute(\"create virtual table t using fts5(content, tokenize='trigram')\")"
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && pip install --no-cache-dir uv==0.11.6
+RUN git init /opt/hermes && git -C /opt/hermes remote add origin https://github.com/NousResearch/hermes-agent.git \
+    && git -C /opt/hermes fetch --depth 1 origin "$HERMES_REVISION" \
+    && git -C /opt/hermes checkout --detach FETCH_HEAD \
+    && test "$(git -C /opt/hermes rev-parse HEAD)" = "$HERMES_REVISION"
+WORKDIR /opt/hermes
+RUN uv sync --python /usr/local/bin/python3 --frozen --no-dev --extra messaging --extra anthropic \
+    && (getent group "$NESTERAI_GID" >/dev/null || groupadd --gid "$NESTERAI_GID" nesterai) \
+    && useradd --create-home --uid "$NESTERAI_UID" --gid "$NESTERAI_GID" nesterai \
+    && mkdir -p /var/lib/hermes /var/lib/nesterai-bridge /workspaces \
+    && chown -R "$NESTERAI_UID:$NESTERAI_GID" /var/lib/hermes /var/lib/nesterai-bridge /workspaces
+RUN printf 'docker\n' > /opt/hermes/.install_method
+COPY integrations/hermes /opt/nesterai-hermes
+ENV PATH="/opt/hermes/.venv/bin:${PATH}" \
+    HERMES_HOME=/var/lib/hermes \
+    HERMES_BRIDGE_STATE=/var/lib/nesterai-bridge \
+    HERMES_BRIDGE_HOST=0.0.0.0 \
+    HERMES_KANBAN_STOP_NUDGE=0 \
+    NESTERAI_MANAGED_HERMES=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+USER nesterai
+WORKDIR /workspaces
+EXPOSE 3400
+ENTRYPOINT ["python3", "/opt/nesterai-hermes/entrypoint.py"]

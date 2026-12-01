@@ -1,0 +1,10 @@
+const h=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const fields=[['memberIds','Member emails · optional'],['approverIds','Approver emails · optional'],['reviewerIds','Independent reviewer emails · optional'],['releaseApproverIds','Release approver emails · optional']]
+export function renderInitialProjectTeam(project){
+ return `<section class="card"><h2>${h(project.name)} · members and optional roles</h2><p>Your project is created. Add people whenever you are ready. Approval and independent acceptance stay unavailable until the corresponding roles are assigned.</p><form data-initial-team="${h(project.id)}"><div class="fields two">${fields.filter(([key])=>project.board.provider==='pod'||key!=='memberIds').map(([key,label])=>`<label>${label}<input name="${key}" value="${h((project[key]??[]).map(id=>id.replace(/^member:/i,'')).join(', '))}" placeholder="${key==='releaseApproverIds'?'Defaults to approvers':'person@company.com'}"></label>`).join('')}</div><p class="field-hint">Approvers and reviewers are also members. After adding members, create their invitations from Members. Once an approver is assigned, later policy changes require that person’s authority.</p><button class="button secondary">Save members and optional roles</button></form></section>`
+}
+export function initialTeamPayload(project,values){
+ const actors=key=>[...new Set(String(values[key]??'').split(',').map(value=>value.trim().replace(/^member:/i,'').toLowerCase()).filter(Boolean).map(email=>{if(!/^[^\s@:]+@[^\s@:]+\.[^\s@:]+$/.test(email))throw new Error('Use valid email addresses, or leave optional roles blank.');return 'member:'+email}))]
+ const approverIds=actors('approverIds'),release=actors('releaseApproverIds')
+ return {expectedPolicyRevision:project.policyRevision,...(project.board.provider==='pod'?{memberIds:actors('memberIds')}:{}),approverIds,reviewerIds:actors('reviewerIds'),releaseApproverIds:release.length?release:approverIds}
+}
