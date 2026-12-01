@@ -38,7 +38,7 @@
 | Capability | What you get | What you connect |
 |---|---|---|
 | Knowledge | Shared and project knowledge bases with source-backed answers | Optional documents, wiki exports, selected GitHub content, Notion and board context |
-| Meetings | Recording, notes and meeting context connected to a knowledge base or project | A meeting recorder and dedicated invitation email |
+| Meetings | Recording, notes and meeting context connected to a knowledge base or project | [Attendee](https://github.com/attendee-labs/attendee) for live recording and a dedicated invitation email |
 | Development team | Planning, approvals, coding, review and independent acceptance | Local working files or an optional Git repository, and a model account. The Pod board is included |
 
 Choose one capability or combine them. Knowledge and meetings work without a
@@ -89,7 +89,7 @@ For a connected source, select the destination and a member authorized to add kn
 
 ### Set up Attendee
 
-Attendee is the optional recorder for live meetings. If you already have a transcript, members can paste it or upload a text or Word transcript in the portal.
+IntentPod uses [Attendee](https://github.com/attendee-labs/attendee) to join and record live meetings. If you already have a transcript, members can paste it or upload a text or Word transcript in the portal.
 
 1. Select **Meetings** in setup and open **Integrations → Meeting recorder**. Choose local Docker for a trial, follow the server deployment guide, or connect an existing Attendee instance. For production meeting bots, use Attendee’s isolated Kubernetes deployment.
 2. For a new recorder, configure recording storage, start the service, create an Attendee account and project API key, and configure transcription. In IntentPod, enter the recorder’s HTTPS address and API key. The address must be reachable from the Pod containers.

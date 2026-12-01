@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "sourceRevision": "b8d5e8ab4481012607d281fe4b47e6f9a5128747",
   "sourceSnapshot": "working-tree bytes identified by hashes; no Git history included",
-  "buildId": "0ee58bf4a9e2575ddb497b879d59fef7248b95e62b72f09d2a110a1e06af03ff",
+  "buildId": "c1c43192c800687d23b84fe1b0f42f43ec5249ef40aa48bab3e387620126598c",
   "files": [
     {
       "path": ".dockerignore",
@@ -61,8 +61,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "94d68641cb1a63c4c030dcb2e90b0c793a3b4c0ebb459f0ad1df2bea14689b27",
-      "bytes": 13105,
+      "sha256": "f472c54516a426d1b848e5f789ffa973d87beec36a25b67faf859180c8c32b19",
+      "bytes": 13211,
       "mode": 420
     },
     {
@@ -73,8 +73,8 @@
     },
     {
       "path": "THIRD_PARTY_NOTICES.md",
-      "sha256": "eb8ed8927a305d2cef320aca44bfa0c36e89c11f5b42e6e4de18afc87f13cf31",
-      "bytes": 2960,
+      "sha256": "cfd349bd91e6a16826596c17c8cec8497971aed0e77404148ba4e201d355fe83",
+      "bytes": 3041,
       "mode": 420
     },
     {

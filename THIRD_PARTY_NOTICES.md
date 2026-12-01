@@ -5,7 +5,7 @@ The NesterAI application and its new delivery integrations use the root MIT lice
 | Component | Distribution boundary | License record |
 |---|---|---|
 | Hermes Agent | Installed from a pinned upstream revision in its own managed runtime; its license remains in the image | MIT, Copyright 2025 Nous Research; [license copy](licenses/HERMES-LICENSE.txt) |
-| Attendee fork | Optional, separately installed meeting infrastructure; server source excluded from the NesterAI source release archive; optional integration patch in integrations/attendee is also ELv2 | Elastic License 2.0, [license copy](licenses/ATTENDEE-LICENSE.txt) |
+| [Attendee](https://github.com/attendee-labs/attendee) (upstream meeting recorder) and its fork | Optional, separately installed meeting infrastructure; server source excluded from the NesterAI source release archive; optional integration patch in integrations/attendee is also ELv2 | Elastic License 2.0, [license copy](licenses/ATTENDEE-LICENSE.txt) |
 | Space/Huly and Huly MCP | Connected external services; their server source is not bundled in the NesterAI source release | Consult each selected server distribution and version |
 | PostgreSQL and runtime base images | Separate container images referenced by deployment configuration | Consult the image distributions and their included notices |
 | npm and Python dependencies | Installed using the committed lockfile or the pinned Hermes distribution | Each installed dependency retains its own package license and notices |
