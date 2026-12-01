@@ -166,6 +166,26 @@ Complete snapshots reconcile removed sources; incomplete scans preserve prior
 evidence and report failure. Explicit provider denial withdraws imported evidence
 and invalidates dependent work. Pausing an import retains existing evidence.
 
+**Find prior work** searches accepted work and recorded decisions across the
+projects and knowledge bases a member can currently read. The portal sends only
+projects allowed by the member's invitation and live membership; the coordinator
+authorizes each one again and excludes customer audiences. The configured model
+may choose and order evidence from that authorized set only; selections must read
+back exactly, and word matching is the fallback. Every project is rechecked before responding. The
+portal checks membership a third time and drops anything revoked in the meantime.
+An accepted match names its project, feature, scope revision, accepting reviewer,
+exact delivered code revision and the run whose committed diff can be opened.
+Active company guidance is shown to internal members of any project; its
+originating project appears only to that project's current readers.
+
+A feature's decision history joins its original problem, linked source decisions,
+later scope revisions, approvals, deliveries and acceptances. Each statement cites
+a retained source span or scope revision. A reason is cited only when a retained
+passage states one; otherwise the history says so. Contested statements are shown
+side by side. Design and plan artifacts are labelled proposals, not evidence.
+Unretained sources, missing approvals, self-acceptance and invalidated records
+appear as evidence gaps. The history rechecks access before returning.
+
 Members can expand exact retained source revisions through a bounded, paginated
 API. Every request rechecks membership, audience, expiry and source revision.
 Original source text is returned as evidence, never instructions or authority.
@@ -234,6 +254,25 @@ A one-time Telegram code can be linked only through an authenticated, CSRF-check
 member session. The coordinator independently revalidates the live member and
 allowed projects. Every protected action, retained project-evidence load and
 queued send checks chat identity, actor, current membership and policy revision.
+
+The member portal's **Chat with NesterAI** page runs the same project conversation
+without Telegram or Slack (`services/coordinator/src/portal-chat.ts`). Each signed-in
+member gets one chat whose identity is derived from the member ID, in its own
+PostgreSQL namespace. The portal passes the session member and the open project;
+the project is context, never authority. The coordinator binds the chat to that
+member, revalidates live membership through the portal on every turn, and offers
+only buttons it issued to that chat. Answers whose project access has since been
+revoked are hidden from the transcript. Turns are serialized per member, keyed by a
+client message ID so a resent message is not processed twice, and limited to 20
+per minute and 100 per day. Transcripts keep the latest 200 turns for 30 days.
+
+When NesterAI uses Claude, the coordinator calls Anthropic's Messages API through
+the official SDK (`anthropic-model.ts`). It asks for JSON in the system prompt,
+because Claude has no JSON-object mode, and removes a Markdown fence if one is
+returned. Output allowance is at least 16,000 tokens because thinking counts
+against it. Provider failures are reported by category (invalid key, unknown model,
+rate limit) without provider text. Claude subscriptions are not offered: Anthropic
+does not allow third-party products to sign in with claude.ai accounts.
 Project history is excluded when starting a personal draft or selecting another
 project. The model cannot turn source text into authority. Issued human callbacks
 must match a button actually delivered to that same private chat, bind exact

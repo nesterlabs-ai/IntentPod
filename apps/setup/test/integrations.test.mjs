@@ -59,6 +59,15 @@ test('both model cards require their own credentials and route native provider k
  assert.equal((await probeIntegration('models',env,options)).status,'connected');assert.equal(seen[0].headers.get('authorization'),'Bearer fixture-sarah-key');assert.equal(seen[1].headers.get('x-api-key'),'fixture-nester-key');assert.equal(seen[1].headers.get('authorization'),null)
  const missing=await probeIntegration('models',{...env,COORDINATOR_PROVIDER_API_KEY:''},options);assert.equal(missing.status,'incomplete');assert.match(missing.message,/NesterAI/);assert.doesNotMatch(JSON.stringify(missing),/fixture-sarah-key/)
 })
+test('Claude model checks read the whole catalog, accept aliases and explain key or model problems',async()=>{
+ const env={NESTERAI_CAPABILITIES:'knowledge',COORDINATOR_LLM_PROVIDER:'anthropic',COORDINATOR_LLM_MODEL:'claude-late-model',COORDINATOR_LLM_BASE_URL:'https://api.anthropic.com/v1',COORDINATOR_PROVIDER_API_KEY:'fixture-claude-key'}
+ const page=Array.from({length:20},(_,index)=>({id:`claude-early-${index}`,display_name:`Early ${index}`}))
+ const seen=[];const catalog=async(url)=>{seen.push(String(url));const parsed=new URL(String(url));if(parsed.pathname==='/v1/models')return Response.json({data:parsed.searchParams.get('limit')==='1000'?[...page,{id:'claude-late-model'}]:page,has_more:parsed.searchParams.get('limit')!=='1000'});if(parsed.pathname==='/v1/models/claude-alias')return Response.json({id:'claude-alias-20261101'});return Response.json({type:'error',error:{type:'not_found_error',message:'fixture-detail'}},{status:404})}
+ assert.equal((await probeIntegration('models',env,{fetchClient:catalog})).status,'connected');assert.match(seen[0],/limit=1000/)
+ assert.equal((await probeIntegration('models',{...env,COORDINATOR_LLM_MODEL:'claude-alias'},{fetchClient:catalog})).status,'connected')
+ const unknown=await probeIntegration('models',{...env,COORDINATOR_LLM_MODEL:'Claude Opus'},{fetchClient:catalog});assert.equal(unknown.status,'incomplete');assert.match(unknown.message,/no model “Claude Opus”.*claude-early-0/);assert.doesNotMatch(JSON.stringify(unknown),/fixture-detail|fixture-claude-key/)
+ const rejected=await probeIntegration('models',env,{fetchClient:async()=>Response.json({type:'error',error:{type:'authentication_error',message:'fixture-detail'}},{status:401})});assert.equal(rejected.status,'incomplete');assert.match(rejected.message,/rejected NesterAI’s API key/)
+})
 test('subscription probes use account catalogs for both agents without any API-key fallback',async()=>{
  const env={NESTERAI_MODELS_SHARED:'false',SARAH_MODEL:'subscription-model',SARAH_AUTH_MODE:'chatgpt_subscription',COORDINATOR_LLM_MODEL:'subscription-model',COORDINATOR_AUTH_MODE:'chatgpt_subscription'},roles=[]
  const options={modelAccounts:{models:async role=>{roles.push(role);return[{id:'subscription-model'}]}},fetchClient:()=>{throw new Error('Unexpected API-key fallback')}}

@@ -123,3 +123,15 @@ test('disconnecting a waiting caller cancels the in-flight model request', {time
  await assert.rejects(call,{name:'AbortError'})
  await stopped.promise
 })
+
+test('json_object requests always mention JSON, and request-format rejections are not reported as plan limits',async()=>{
+ const without=responsesRequest({model:'m',response_format:{type:'json_object'},messages:[{role:'system',content:'Return {status:"supported"}'},{role:'user',content:'{"question":"q"}'}]})
+ assert.deepEqual(without.input[0],{type:'message',role:'developer',content:[{type:'input_text',text:'Respond with a single JSON object.'}]})
+ const already=responsesRequest({model:'m',response_format:{type:'json_object'},messages:[{role:'system',content:'Return JSON.'}]})
+ assert.equal(already.input.length,1)
+ assert.equal(responsesRequest({model:'m',messages:[{role:'user',content:'hello'}]}).input.length,1)
+ const stream=event=>new Response('data: '+JSON.stringify(event)+'\n\n',{status:200})
+ await assert.rejects(completedResponse(stream({type:'error',error:{type:'invalid_request_error',message:"must contain the word 'json'"}})),{code:'model_request_rejected'})
+ await assert.rejects(completedResponse(stream({type:'response.failed',response:{error:{code:'subscription_sharing_usage_limit_exceeded'}}})),{code:'chatgpt_plan_limit',status:429})
+ await assert.rejects(completedResponse(stream({type:'response.failed',response:{error:{code:'server_error'}}})),{code:'model_inference_failed'})
+})

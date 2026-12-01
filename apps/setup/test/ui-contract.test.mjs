@@ -94,12 +94,24 @@ test('staffing and native runtime settings are concrete operator controls with w
  let html=renderSetupHtml(model);assert.match(html,/data-team-policy="pilot"/);assert.match(html,/name="approvalMode"/);assert.match(html,/configured-model/)
  html=renderSetupHtml({...model,ui:{...model.ui,page:'members'}});assert.doesNotMatch(html,/TEAMS_APP_SECRET|NESTERAI_MODEL_PROXY_PROVIDERS|LIVE_MEETING_BINDINGS/);assert.match(renderSetupHtml({...model,ui:{...model.ui,page:'integrations',integration:'teams'}}),/TEAMS_APP_SECRET/);assert.match(renderSetupHtml({...model,ui:{...model.ui,page:'deploy'}}),/NESTERAI_MODEL_PROXY_PROVIDERS/);assert.match(renderSetupHtml({...model,ui:{...model.ui,page:'meetings'}}),/LIVE_MEETING_BINDINGS/)
 })
+test('a NesterAI key saved for another provider is not presented as saved after choosing Claude',()=>{
+ const state=createSetupState();state.step=1;state.secretFlags={...state.secretFlags,COORDINATOR_PROVIDER_API_KEY:true};state.ui.savedModelProviders={nesterai:'openai',nesteraiMode:'chatgpt_subscription'}
+ state.ui.coordinatorPreset='anthropic';state.fields.COORDINATOR_AUTH_MODE='api_key'
+ const field=/<input id="field-COORDINATOR_PROVIDER_API_KEY"[^>]*>/.exec(renderSetupHtml(state))[0]
+ assert.match(renderSetupHtml(state),/<label for="field-COORDINATOR_PROVIDER_API_KEY">Claude API key<\/label>/);assert.match(renderSetupHtml(state),/<label for="field-COORDINATOR_LLM_MODEL">Claude model<\/label>/);assert.doesNotMatch(renderSetupHtml(state),/NesterAI (?:model|API key)</)
+ state.ui.coordinatorPreset='openai';state.fields.COORDINATOR_AUTH_MODE='chatgpt_subscription';assert.match(renderSetupHtml(state),/>ChatGPT model<\/label>/);state.ui.coordinatorPreset='anthropic';state.fields.COORDINATOR_AUTH_MODE='api_key'
+ assert.doesNotMatch(field,/Saved securely/);assert.match(field,/required/);assert.match(renderSetupHtml(state),/Paste a Claude API key/)
+ state.ui.savedModelProviders={nesterai:'anthropic',nesteraiMode:'api_key'}
+ assert.match(/<input id="field-COORDINATOR_PROVIDER_API_KEY"[^>]*>/.exec(renderSetupHtml(state))[0],/Saved securely/)
+ state.checks={models:{kind:'models',status:'connected',message:'Sarah and NesterAI model connections are verified.'}};state.dirtyKinds=['models']
+ const html=renderSetupHtml(state);assert.doesNotMatch(html,/model connections are verified/);assert.match(html,/Save and verify to check them/)
+})
 test('NesterAI comes first with Sarah folded by default and explicit separate configuration',()=>{
  const state=createSetupState();state.step=1;const html=renderSetupHtml(state)
  assert.equal(state.ui.separateModel,false);assert.ok(html.indexOf('id="nesterai-model-heading"')<html.indexOf('id="sarah-model-heading"'));assert.match(html,/Use separate configuration/);assert.match(html,/aria-expanded="false"/);assert.match(html,/Uses NesterAI’s provider/);assert.doesNotMatch(html,/data-env-field="SARAH_MODEL"/);assert.match(html,/data-env-field="COORDINATOR_LLM_MODEL"/)
  const expanded=separateSarahConfiguration(state),open=renderSetupHtml(expanded);assert.match(open,/data-env-field="SARAH_MODEL"/);assert.match(open,/aria-expanded="true"/);assert.match(open,/Use NesterAI’s configuration/)
  expanded.fields.SARAH_AUTH_MODE='chatgpt_subscription';expanded.fields.COORDINATOR_AUTH_MODE='chatgpt_subscription';const subscriptions=renderSetupHtml(expanded);assert.match(subscriptions,/data-model-connect="sarah"/);assert.match(subscriptions,/data-model-connect="nesterai"/)
- expanded.ui.preset='anthropic';expanded.fields.SARAH_AUTH_MODE='api_key';const claude=renderSetupHtml(expanded);assert.match(claude,/Anthropic API key/);assert.doesNotMatch(claude,/data-model-connect="sarah"/)
+ expanded.ui.preset='anthropic';expanded.fields.SARAH_AUTH_MODE='api_key';const claude=renderSetupHtml(expanded);assert.match(claude,/Claude needs an API key/);assert.match(claude,/Pro and Max subscriptions can’t be connected/);assert.doesNotMatch(claude,/data-model-connect="sarah"/)
  const folded=renderSetupHtml(shareNesterAIConfiguration(expanded));assert.doesNotMatch(folded,/data-env-field="SARAH_MODEL"/)
 })
 

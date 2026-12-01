@@ -39,6 +39,16 @@ jobs, graph views and curation use the coordinator and PostgreSQL.
 - Live meeting audience and interruption checks need the configured provider
   gateway. Confirmed remote speech stop requires the compatible, separately
   licensed Attendee extension; otherwise stop status can remain unknown.
+- Find prior work asks the configured coordinator model to choose among evidence the
+  member can already read, so paraphrases match. Without a working model it falls back
+  to shared words, then to partial matches presented only as possibly related. A
+  reason is detected from explicit causal wording in a cited passage. Reuse
+  recommendations against a new brief are not implemented yet.
+- Claude through an Anthropic API key is covered by recorded-response tests only.
+  Live Claude inference for NesterAI and for Sarah through Hermes has not been
+  verified in a running installation. Claude subscriptions are not supported.
+- Portal chat replies wait for the model in the request (up to two minutes) and
+  are not pushed later; Telegram's progress notifications are not mirrored there.
 - Wiki answers currently select exact retained statements. Model page organization
   and links do not establish factual or business-outcome acceptance. Topic hints
   use bounded relevance candidates; semantic deduplication is not guaranteed.

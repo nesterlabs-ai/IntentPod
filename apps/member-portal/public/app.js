@@ -1,5 +1,6 @@
 import {renderWorkspace,taskStatus} from './workspace.js'
 import {renderFirstUse} from './first-use.js'
+import {chatAvailable,renderAssistantChat} from './chat.js'
 import {renderFeatureWorkflow,renderMeasurementForms,submitWorkflow} from './workflow.js'
 import { renderApprovalGates, renderDeliveryMeasures,renderProjectKnowledge, renderTeamOperation, submitTeamOperation, submitWikiOperation } from './delivery.js'
 export const TRANSCRIPT_LIMIT = 256 * 1024
@@ -207,13 +208,14 @@ function requestsView(model) {
   const labels = { pending: 'Pending operator review', operator_reviewed: 'Reviewed by operator', awaiting_admin: 'Awaiting provider approval', approved: 'Operator reviewed · provider verification required', awaiting_provider_approval: 'Awaiting provider approval', declined: 'Declined', resolved: 'Verified resolution' }
   return `<section id="requests" class="card"><div class="card-heading"><div><h2>Your connection requests</h2><p class="muted">Saved requests and their current review status.</p></div></div>${model.requests.length ? `<ul class="request-list">${model.requests.map((request) => `<li class="request-row"><div><strong>${h(request.provider ?? request.kind ?? 'Connection')} access</strong><p>${h(request.message ?? '')}</p>${providerHandoff(request).url ? `${link(providerHandoff(request).url, providerHandoff(request).native ? 'Open provider request page' : 'Open recorded IntentPod request', 'button small')}<p>${providerHandoff(request).native ? 'This opens the provider. A saved IntentPod request does not confirm a provider submission or approval.' : 'This is an IntentPod review record, not a submitted request to the provider.'}</p>` : ''}</div><span class="badge ${request.status === 'resolved' ? 'good' : 'warn'}">${h(labels[request.status] ?? request.status ?? 'Pending operator review')}</span></li>`).join('')}</ul>` : '<div class="empty">No requests have been recorded. If your organization needs approval to connect a provider, request operator help above.</div>'}</section>`
 }
-const pageNames={overview:'Overview',share:'Share meeting context',knowledge:'Knowledge and notes',board:'Project board',attention:'Needs your attention',agents:'Agents',requests:'Accounts and requests','telegram-link':'Link Telegram','first-use':'First-use tests'}
+const pageNames={overview:'Overview',chat:'Chat',share:'Share meeting context',knowledge:'Knowledge and notes',board:'Project board',attention:'Needs your attention',agents:'Agents',requests:'Accounts and requests','telegram-link':'Link Telegram','first-use':'First-use tests'}
 function pageAvailable(model,page){
  const enabled=model.capabilities.enabled,project=selectedProject(model)
  if(['board','agents','attention'].includes(page))return (!enabled||enabled.includes('development'))&&project?.capabilities?.development!==false&&(page==='board'||!model.customer)
  if(page==='share')return !enabled||enabled.includes('meetings')
  if(page==='telegram-link')return !enabled||enabled.includes('development')||!!model.telegramLinkCode
  if(page==='first-use')return !!project&&!model.customer
+ if(page==='chat')return chatAvailable(model)
  return Object.hasOwn(pageNames,page)
 }
 const providerNames=new Map(Object.entries({
@@ -287,7 +289,7 @@ export function renderMemberHtml(model,requestedPage='overview'){
   overview:()=>overview(model),board:()=>renderWorkspace(model,featureProgress,'board',{picker:projectSelect(model),planReview:renderPlanStarts(model)})+(model.customer?renderTeamOperation(model):''),
   attention:()=>renderWorkspace(model,featureProgress,'attention')||featureProgress(model),
   agents:()=>renderWorkspace(model,featureProgress,'agents')+renderTeamOperation(model)+renderDeliveryMeasures(model)+renderMeasurementForms(model),
-  share:()=>shareContext(model),knowledge:()=>renderProjectKnowledge(model),
+  share:()=>shareContext(model),knowledge:()=>renderProjectKnowledge(model),chat:()=>renderAssistantChat(model),
   requests:()=>'<h1>Accounts and requests</h1>'+connectionTiles(model)+(pageAvailable(model,'telegram-link')?'<p><a href="#telegram-link">Link your Telegram account</a></p>':'')+requestsView(model),'telegram-link':()=>renderTelegramIdentity(model),'first-use':()=>renderFirstUse(model)
  }
  const boardToolbar = page === 'board' && model.workspace && !model.customer
@@ -318,13 +320,16 @@ function selectTaskTab(tab, focus=false) {
   if (focus) tab.focus()
 }
 
+let threadLength=0
 function paint(model) { const settings=document.getElementById('workspace-settings');if(settings){const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname),url=safeUrl(model.configurationUrl);settings.hidden=!(local&&url);if(url)settings.href=url}
  document.querySelector('.sidebar').hidden=false
  const requested=location.hash.slice(1).split('/')[0]
  const page=pageAvailable(model,requested)?requested:'overview'
  const oldDetail=document.getElementById('task-detail')
  const activeSection=oldDetail?.dataset.detailId===model.selectedTaskId ? oldDetail?.querySelector('[data-task-tab][aria-selected="true"]')?.id : null
+ const chatInput=document.getElementById('chat-message'),chatDraft=chatInput?.value??model.chat?.draft??'',chatFocused=document.activeElement===chatInput
  document.getElementById('member-app').innerHTML=renderMemberHtml(model,page)
+ const nextChatInput=document.getElementById('chat-message');if(nextChatInput){nextChatInput.value=chatDraft;if(chatFocused||model.chat?.refocus)nextChatInput.focus()}
  if(activeSection){const tab=document.getElementById(activeSection);if(tab)selectTaskTab(tab)}
  const sheet = document.getElementById('board-task-sheet')
  if (sheet) {
@@ -333,6 +338,9 @@ function paint(model) { const settings=document.getElementById('workspace-settin
   sheet.showModal()
  }
  document.getElementById('member-app').dataset.page=page
+ const log=document.querySelector('.kn-thread'),length=page==='chat'?1000+(model.chat?.entries?.length??0)*2+(model.chat?.pending?1:0):(model.knowledgeThread?.length??0)+(model.busy?1:0)
+ if(log&&length!==threadLength)log.scrollTop=log.scrollHeight
+ threadLength=length
  for(const item of document.querySelectorAll('.sidebar nav a[href^="#"]')){
   const key=item.hash.slice(1)
   item.hidden=!pageAvailable(model,key)
@@ -350,6 +358,41 @@ function toast(message, tone = 'success') {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { target.hidden = true }, 4500)
 }
+/** Searches every project the member can open with the question already asked on the knowledge page. */
+/** Adds a question and its reply to the knowledge conversation, which survives project switches. */
+async function askKnowledge(question,scope,followUp=false){
+  const state=controller.getState(),project=state.projects.find(item=>item.id===state.selectedProjectId),projectId=state.selectedProjectId,projectName=project?.name??projectId
+  const add=message=>controller.update({knowledgeThread:[...(controller.getState().knowledgeThread??[]),{id:crypto.randomUUID(),...message}].slice(-40)})
+  add({role:'user',question,scope,projectId,projectName,...(followUp?{followUp:true}:{})})
+  if(scope==='all'){const result=await api('/prior-work',{method:'POST',body:{question}});add({role:'prior',question,projectId,result});return}
+  const result=await api(`/projects/${encodeURIComponent(projectId)}/answer`,{method:'POST',body:{question}})
+  add({role:'project',question,projectId,projectName,result})
+}
+/** Loads the member's assistant conversation once; later turns append locally. */
+async function loadChat(){
+  const chat=controller.getState().chat
+  if(chat?.loaded!==undefined)return
+  controller.update({chat:{entries:[],loaded:false}})
+  try{const result=await api('/chat');controller.update({chat:{entries:result.entries??[],loaded:true}})}
+  catch(error){controller.update({chat:{entries:[],loaded:true,error:error.message}})}
+}
+/** Sends a message or an offered action; the open project is passed as context, never as authority. */
+async function sendChat({text,action,label}){
+  const state=controller.getState(),chat=state.chat??{entries:[],loaded:true}
+  if(chat.pending)return
+  const id=crypto.randomUUID().replace(/-/g,'')
+  controller.update({chat:{...chat,pending:{label:label??text},error:'',draft:'',refocus:false}})
+  const input=document.getElementById('chat-message');if(input)input.value=''
+  try{
+    const result=await api('/chat',{method:'POST',body:{id,...(state.selectedProjectId?{projectId:state.selectedProjectId}:{}),...(action?{action}:{text})}})
+    const current=controller.getState().chat
+    controller.update({chat:{...current,entries:[...(current.entries??[]),result.entry].slice(-50),pending:undefined,refocus:true}})
+  }catch(error){
+    const current=controller.getState().chat
+    controller.update({chat:{...current,pending:undefined,error:error.message??'Your message was not sent. Try again.',draft:action?'':text,refocus:true}})
+  }
+}
+function openPanel(){requestAnimationFrame(()=>document.querySelector('.kn-drawer')?.focus())}
 async function perform(action) {
   if (controller.getState().busy) return
   controller.update({ busy: true, error: '' })
@@ -409,6 +452,7 @@ async function initialize() {
       const previousTask=controller.getState().selectedTaskId
       controller.update({selectedTaskId:page==='board'?id:'',codeChanges:undefined})
       if(page==='first-use')void refreshFirstUse()
+      if(page==='chat')void loadChat()
       const focus=page==='knowledge'&&id?document.getElementById(id):page==='board'&&id?document.getElementById('task-detail'):null
       if(focus){focus.focus();if(!focus.closest('dialog'))focus.scrollIntoView({block:'start'})}
       else{
@@ -436,6 +480,7 @@ async function initialize() {
     })
     document.addEventListener('change', (event) => {
       if (event.target.hasAttribute('data-project')) void perform(async()=>{const projectId=event.target.value,url=new URL(location.href);url.searchParams.set('project',projectId);if(url.hash.startsWith('#board/'))url.hash='board';history.replaceState(null,'',url);await controller.selectProject(projectId);if(location.hash==='#first-use')await refreshFirstUse()})
+      if (event.target.name==='scope'&&event.target.closest('[data-ask-knowledge]')) { const input=document.getElementById('knowledge-question'),draft=input?.value??'';controller.update({knowledgeScope:event.target.value});const next=document.getElementById('knowledge-question');if(next){next.value=draft;next.focus()} }
       if (event.target.hasAttribute('data-draft-permission')) controller.editDraft('permission', event.target.checked)
       if (event.target.hasAttribute('data-transcript-file') && event.target.files?.[0]) void perform(() => controller.loadTranscript(event.target.files[0]))
       if (event.target.dataset.event) { try { controller.selectEvent(event.target.dataset.event); document.getElementById('share')?.scrollIntoView({ block: 'start' }) } catch (error) { controller.update({ error: error.message }) } }
@@ -446,12 +491,15 @@ async function initialize() {
       if(event.target.matches('[data-workflow]')){event.preventDefault();const form=event.target,values=Object.fromEntries(new FormData(form));values.idFeature=form.dataset.feature;const fingerprint=JSON.stringify(values);if(form.dataset.fingerprint!==fingerprint){form.dataset.fingerprint=fingerprint;form.dataset.eventId=crypto.randomUUID()}void perform(async()=>{await submitWorkflow(form.dataset.workflow,values,controller.getState(),api,form.dataset.eventId);await controller.refresh()});return}
       if(event.target.matches('[data-team-operation]')){event.preventDefault();const form=event.target,values=Object.fromEntries(new FormData(form));values.featureIds=new FormData(form).getAll('featureIds');form.dataset.eventId??=crypto.randomUUID();void perform(async()=>{await submitTeamOperation(form.dataset.teamOperation,values,controller.getState(),api,form.dataset.eventId);await controller.refresh()});return}
       if(event.target.matches('[data-wiki-operation]')){event.preventDefault();const form=event.target,fields=Object.fromEntries(new FormData(form));void perform(async()=>{await submitWikiOperation(controller.getState(),form.dataset.wikiOperation,fields,api);await controller.refresh()});return}
-      if(event.target.matches('[data-ask-knowledge]')){event.preventDefault();const projectId=controller.getState().selectedProjectId,question=new FormData(event.target).get('question');void perform(async()=>{const result=await api(`/projects/${encodeURIComponent(projectId)}/answer`,{method:'POST',body:{question}});if(controller.getState().selectedProjectId===projectId)controller.update({knowledgeAnswer:result})});return}
+      if(event.target.matches('[data-chat-form]')){event.preventDefault();const text=String(new FormData(event.target).get('message')??'').trim();if(text)void sendChat({text});return}
+      if(event.target.matches('[data-ask-knowledge]')){event.preventDefault();const form=new FormData(event.target),question=String(form.get('question')??'').trim(),scope=form.get('scope')==='all'?'all':'project';if(!question)return;void perform(()=>askKnowledge(question,scope));return}
       if(event.target.matches('[data-add-source]')){event.preventDefault();const fields=Object.fromEntries(new FormData(event.target));void perform(async()=>{const fingerprint=JSON.stringify(fields);if(event.target.dataset.sourceFingerprint!==fingerprint){event.target.dataset.sourceId=crypto.randomUUID();event.target.dataset.sourceFingerprint=fingerprint}const id=event.target.dataset.sourceId,bytes=new TextEncoder().encode(fields.text),hash=await crypto.subtle.digest('SHA-256',bytes),revision=Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,'0')).join('');await api('/memory/sources',{method:'POST',body:{projectId:controller.getState().selectedProjectId,nonce:id,source:{id:`document:${id}`,title:fields.title,kind:fields.kind,text:fields.text,revision,occurredAt:new Date(fields.occurredAt).toISOString(),audience:'project'}}});await controller.refresh()})}
       if(event.target.matches('[data-add-attention]')){event.preventDefault();const fields=Object.fromEntries(new FormData(event.target));void perform(async()=>{await api('/attention',{method:'POST',body:{id:crypto.randomUUID(),projectId:controller.getState().selectedProjectId,reason:fields.reason,minutes:Number(fields.minutes),notes:fields.notes}});await controller.refresh()})}
     })
     document.addEventListener('submit', (event) => { if (event.target.matches('[data-submit-context]')) { event.preventDefault(); void perform(() => controller.getState().tab === 'meeting' ? controller.submitMeeting() : controller.submitTranscript()) } })
     document.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing&&event.target.id==='chat-message'){event.preventDefault();event.target.form?.requestSubmit();return}
+      if(event.key==='Escape'){const state=controller.getState();if(state.priorDetail){controller.update({priorDetail:state.priorDetail.back});return}if(state.sourceContext&&document.querySelector('.kn-drawer')){controller.update({sourceContext:undefined});return}}
       const tab=event.target.closest('[data-task-tab]')
       if(!tab || !['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return
       const tabs=[...tab.parentElement.querySelectorAll('[data-task-tab]')]
@@ -499,6 +547,16 @@ async function initialize() {
       if(target.dataset.firstUseMeeting){const run=controller.getState().firstUse?.runs.find(row=>row.id===target.dataset.firstUseMeeting);controller.update({tab:'meeting',draft:{...controller.getState().draft,title:'Pod first-use '+run.marker,permission:false}});location.hash='share';return}
       if(target.dataset.firstUseAction){const id=target.dataset.run,action=target.dataset.firstUseAction,fields={};for(const [selector,key]of [['source','sourceKey'],['bot','meetingId'],['feature','featureId']]){const input=document.querySelector(`[data-first-use-${selector}="${id}"]`);if(input?.value)fields[key]=input.value}void perform(async()=>{const result=await api(`/first-use/${id}/${action}`,{method:'POST',body:fields});await controller.refresh();await refreshFirstUse();toast(action==='propose'?'Test proposal recorded. Review it through the normal approval workflow.':result.passed?'First-use evidence verified.':'Test action completed. Refresh retained knowledge and continue the checklist.')});return}
 
+      if(target.hasAttribute('data-check-prior')){const question=target.dataset.question;if(question)void perform(()=>askKnowledge(question,'all',true));return}
+      if(target.dataset.chatAction){void sendChat({action:target.dataset.chatAction,label:target.dataset.chatLabel});return}
+      if(target.dataset.chatSend){void sendChat({text:target.dataset.chatSend});return}
+      if(target.dataset.suggest){void perform(()=>askKnowledge(target.dataset.suggest,'project'));return}
+      if(target.hasAttribute('data-clear-thread')){controller.update({knowledgeThread:[],priorDetail:undefined});return}
+      if(target.hasAttribute('data-prior-dismiss')){controller.update({priorDetail:undefined});return}
+      if(target.dataset.priorHistory){void perform(async()=>{const history=await api(`/features/${encodeURIComponent(target.dataset.priorHistory)}/history?projectId=${encodeURIComponent(target.dataset.project)}`);controller.update({priorDetail:{kind:'history',history}});openPanel()});return}
+      if(target.dataset.priorChanges){void perform(async()=>{const back=target.closest('.kn-drawer')?controller.getState().priorDetail:undefined,changes=await api(`/features/${encodeURIComponent(target.dataset.feature)}/runs/${encodeURIComponent(target.dataset.priorChanges)}/changes?projectId=${encodeURIComponent(target.dataset.project)}`);controller.update({priorDetail:{kind:'changes',changes,back}});openPanel()});return}
+      if(target.dataset.priorSource){void perform(async()=>{const back=target.closest('.kn-drawer')?controller.getState().priorDetail:undefined,start=Number(target.dataset.start),end=Number(target.dataset.end),offset=Math.max(0,start-600),length=Math.min(16000,end-offset+600),context=await api(`/projects/${encodeURIComponent(target.dataset.project)}/sources/${encodeURIComponent(target.dataset.priorSource)}?${new URLSearchParams({offset:String(offset),length:String(length)})}`);controller.update({priorDetail:{kind:'passage',context,start,end,back}});openPanel()});return}
+      if(target.hasAttribute('data-prior-close')){controller.update({priorDetail:controller.getState().priorDetail?.back});openPanel();return}
       if(target.dataset.sourceKey){void perform(async()=>{await controller.openSource(target.dataset.sourceKey,Number(target.dataset.sourceOffset??0),target.dataset.sourceVersion);document.querySelector('.source-context')?.focus()});return}
       if(target.hasAttribute('data-source-close')){controller.update({sourceContext:undefined});return}
       if (target.dataset.tab) controller.update({ tab: target.dataset.tab, result: null })

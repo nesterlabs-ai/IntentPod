@@ -227,7 +227,8 @@ test('operator review records are distinct from native provider links and staged
 test('knowledge-only members see source-backed Q&A without development or meeting workflows',()=>{
   const model={...createMemberState(),member:{email:'reader@example.test'},selectedProjectId:'handbook',access:{status:'connected'},capabilities:{enabled:['knowledge']},projects:[{id:'handbook',kind:'space',name:'Handbook',capabilities:{read:true,knowledge:true,source:false,development:false,transcript:false,meeting:false}}]}
   const html=renderMemberHtml(model,'knowledge')
-  assert.match(html,/Ask your knowledge base/)
+  assert.match(html,/Ask me what your team has recorded in <strong>Handbook<\/strong>/)
+  assert.match(html,/>Send<\/button>/)
   assert.doesNotMatch(html,/data-add-source|data-team-operation|Request meeting attendance|Your Google Calendar|Sarah implements/)
 })
 

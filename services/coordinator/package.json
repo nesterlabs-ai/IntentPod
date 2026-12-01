@@ -15,13 +15,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@nester/delivery": "0.1.0",
-    "@nester/workflow-store": "0.1.0",
+    "@anthropic-ai/sdk": "1.15.0",
     "@nester/board-mcp": "0.1.0",
-    "@nester/execution-hermes": "0.1.0",
     "@nester/communication": "0.1.0",
+    "@nester/delivery": "0.1.0",
+    "@nester/execution-hermes": "0.1.0",
     "@nester/memory": "0.1.0",
-    "@nester/wiki": "0.1.0"
+    "@nester/wiki": "0.1.0",
+    "@nester/workflow-store": "0.1.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

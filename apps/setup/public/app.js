@@ -41,7 +41,7 @@ export function newConnectionDraft(){
 
 export const MODEL_PRESETS = [
   { id: 'openai', label: 'OpenAI', icon: 'O', provider: 'openai', base: 'https://api.openai.com/v1', key: 'OPENAI_API_KEY', link: 'https://platform.openai.com/api-keys' },
-  { id: 'anthropic', label: 'Claude', icon: 'C', provider: 'anthropic', base: 'https://api.anthropic.com/v1', key: 'ANTHROPIC_API_KEY', link: 'https://console.anthropic.com/settings/keys' },
+  { id: 'anthropic', label: 'Claude', icon: 'C', provider: 'anthropic', base: 'https://api.anthropic.com/v1', key: 'ANTHROPIC_API_KEY', link: 'https://platform.claude.com/settings/keys' },
   { id: 'openrouter', label: 'OpenRouter', icon: '↗', provider: 'openrouter', base: 'https://openrouter.ai/api/v1', key: 'OPENROUTER_API_KEY', link: 'https://openrouter.ai/settings/keys' },
   { id: 'deepseek', label: 'DeepSeek', icon: 'D', provider: 'custom', base: 'https://api.deepseek.com/v1', key: 'DEEPSEEK_API_KEY', link: 'https://platform.deepseek.com/api_keys' },
   { id: 'custom', label: 'Custom', icon: '⌘', provider: 'custom', base: '', key: 'OPENAI_API_KEY', link: '' }
@@ -198,13 +198,14 @@ function probeBadge(kind) {
 }
 function probeMessage(kind) {
   const probe = state.checks[kind] ?? (kind === 'models' ? state.checks.model : undefined)
+  if (probe?.message && state.dirtyKinds?.includes(kind)) return '<div class="status-line info">You changed these settings. Save and verify to check them.</div>'
   return probe?.message ? `<div class="status-line ${probeConnected(probe) ? 'good' : probe.status === 'error' ? 'error' : 'info'}">${h(probe.message)}</div>` : ''
 }
 function field(key, label, options = {}) {
   const value = options.secret ? state.secretDraft[key] ?? '' : state.fields[key] ?? options.value ?? ''
-  const id = `field-${key}`, disabled = state.busy || options.readonly
-  const input = `<input id="${h(id)}" name="${h(key)}" ${options.secret ? 'data-secret-field' : 'data-env-field'}="${h(key)}" type="${options.secret ? 'password' : options.type ?? 'text'}" value="${h(value)}" placeholder="${h(options.placeholder ?? (options.secret && state.secretFlags[key] ? 'Saved securely. Leave blank to keep it.' : ''))}" ${options.secret ? 'autocomplete="new-password"' : 'autocomplete="off"'} ${options.readonly ? 'readonly' : ''} ${disabled && !options.readonly ? 'disabled' : ''} ${options.required ? 'required' : ''} ${options.list?`list="${h(options.list)}"`:''} aria-describedby="${h(id)}-hint">`
-  return `<div class="field"><label for="${h(id)}">${h(label)}${options.optional ? ' <span class="optional">Optional</span>' : ''}</label>${options.secret ? `<div class="secret-wrap">${input}<button class="secret-toggle" type="button" data-show-secret="${h(id)}" aria-label="Show ${h(label)}">Show</button></div>` : input}<small id="${h(id)}-hint">${options.secret && state.secretFlags[key] ? '<span class="saved-label">Saved in private configuration. </span>' : ''}${options.hint ?? ''}</small></div>`
+  const id = `field-${key}`, disabled = state.busy || options.readonly, saved = options.secret && state.secretFlags[key] && !options.unsaved
+  const input = `<input id="${h(id)}" name="${h(key)}" ${options.secret ? 'data-secret-field' : 'data-env-field'}="${h(key)}" type="${options.secret ? 'password' : options.type ?? 'text'}" value="${h(value)}" placeholder="${h(options.placeholder ?? (saved ? 'Saved securely. Leave blank to keep it.' : ''))}" ${options.secret ? 'autocomplete="new-password"' : 'autocomplete="off"'} ${options.readonly ? 'readonly' : ''} ${disabled && !options.readonly ? 'disabled' : ''} ${options.required ? 'required' : ''} ${options.list?`list="${h(options.list)}"`:''} aria-describedby="${h(id)}-hint">`
+  return `<div class="field"><label for="${h(id)}">${h(label)}${options.optional ? ' <span class="optional">Optional</span>' : ''}</label>${options.secret ? `<div class="secret-wrap">${input}<button class="secret-toggle" type="button" data-show-secret="${h(id)}" aria-label="Show ${h(label)}">Show</button></div>` : input}<small id="${h(id)}-hint">${saved ? '<span class="saved-label">Saved in private configuration. </span>' : ''}${options.hint ?? ''}</small></div>`
 }
 function projectField(key, label, options = {}) {
   return `<div class="field"><label for="project-${h(key)}">${h(label)}${options.optional ? ' <span class="optional">Optional</span>' : ''}</label><input id="project-${h(key)}" data-project-field="${h(key)}" value="${h(state.projectDraft[key] ?? '')}" placeholder="${h(options.placeholder ?? '')}" ${state.busy ? 'disabled' : ''} ${options.required ? 'required' : ''}><small>${h(options.hint ?? '')}</small></div>`
@@ -763,7 +764,7 @@ function bindEvents() {
     if (target.dataset.showSecret) { const input = document.getElementById(target.dataset.showSecret); input.type = input.type === 'password' ? 'text' : 'password'; target.textContent = input.type === 'password' ? 'Show' : 'Hide'; target.setAttribute('aria-label', `${input.type === 'password' ? 'Show' : 'Hide'} credential`); return }
     if (target.dataset.copy) { navigator.clipboard.writeText(target.dataset.copy).then(() => toast('Email copied.')).catch(() => toast('Select the email address and copy it manually.','warning')); return }
     if(target.dataset.modelSharing){state=target.dataset.modelSharing==='shared'?shareNesterAIConfiguration(state):separateSarahConfiguration(state);render();return}
-    if(target.dataset.modelProvider){const preset=MODEL_PRESETS.find(item=>item.id===target.dataset.modelProvider),sarah=target.dataset.modelAgent==='sarah';state.ui[sarah?'preset':'coordinatorPreset']=preset.id;setField(sarah?'SARAH_MODEL_PROVIDER':'COORDINATOR_LLM_PROVIDER',preset.id);setField(sarah?'SARAH_AUTH_MODE':'COORDINATOR_AUTH_MODE','api_key');setField(sarah?'SARAH_BASE_URL':'COORDINATOR_LLM_BASE_URL',preset.base);if(sarah)setField('SARAH_PROVIDER',preset.provider);render();return}
+    if(target.dataset.modelProvider){const preset=MODEL_PRESETS.find(item=>item.id===target.dataset.modelProvider),sarah=target.dataset.modelAgent==='sarah',agent=sarah?'sarah':'nesterai';if(preset.id!==(sarah?state.ui.preset:state.ui.coordinatorPreset)){setField(sarah?'SARAH_MODEL':'COORDINATOR_LLM_MODEL','');state.modelCatalogs={...state.modelCatalogs,[agent]:[]}}state.ui[sarah?'preset':'coordinatorPreset']=preset.id;setField(sarah?'SARAH_MODEL_PROVIDER':'COORDINATOR_LLM_PROVIDER',preset.id);setField(sarah?'SARAH_AUTH_MODE':'COORDINATOR_AUTH_MODE','api_key');setField(sarah?'SARAH_BASE_URL':'COORDINATOR_LLM_BASE_URL',preset.base);if(sarah)setField('SARAH_PROVIDER',preset.provider);render();return}
     if(target.dataset.modelConnect){void perform(()=>connectModelAccount(target.dataset.modelConnect,target.dataset.modelNew==='true'));return}
     if(target.dataset.modelRefresh){void perform(()=>refreshModelAccounts(target.dataset.modelRefresh));return}
     if(target.dataset.modelDisconnect){void perform(async()=>{const result=await api('/models/subscriptions/disconnect',{method:'POST',body:{accountId:target.dataset.modelDisconnect}});await refreshModelAccounts();if(!result.remoteRevocationConfirmed)state.notice={tone:'warn',message:'Disconnected locally. OpenAI revocation could not be confirmed; review connected apps in ChatGPT.'}});return}
@@ -795,6 +796,7 @@ async function initialize() {
     state.ui.preset = state.fields.SARAH_MODEL_PROVIDER??MODEL_PRESETS.find((item) => item.id !== 'custom' && item.base === base)?.id ?? (base ? 'custom' : 'openai')
     state.ui.coordinatorPreset=state.fields.COORDINATOR_LLM_PROVIDER??MODEL_PRESETS.find(item=>item.id!=='custom'&&item.base===state.fields.COORDINATOR_LLM_BASE_URL)?.id??'openai'
     state.ui.separateModel=state.fields.NESTERAI_MODELS_SHARED==='false'
+    state.ui.savedModelProviders={sarah:state.ui.preset,sarahMode:state.fields.SARAH_AUTH_MODE??'api_key',nesterai:state.ui.coordinatorPreset,nesteraiMode:state.fields.COORDINATOR_AUTH_MODE??'api_key'}
     try{state.modelAuth=await api('/models/subscriptions')}catch{}
     state.ui.dedicatedAccountConfirmed = state.fields.CALENDAR_ACCOUNT_DEDICATED === 'true'
     state.ui.enableScheduling = state.fields.CALENDAR_SCHEDULING === 'true'

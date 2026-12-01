@@ -140,6 +140,8 @@ interface Dependencies {
   model?: ConversationModel
   inspector?: WebsiteInspector
   allowedChats: () => Promise<readonly string[]> | readonly string[]
+  /** Channels without a configured chat list, such as the member portal, decide which chats they own. */
+  selectChat?: (chatId: string) => boolean | Promise<boolean>
   configuredIdentities?: () => Promise<
     Array<{ chatId: string; actorId: string; projectIds: string[] }>
   >
@@ -202,7 +204,7 @@ export class TelegramProjectConversation implements TelegramConversation {
     }
   }
   private write<T>(
-    turn: TelegramTurn,
+    turn: Pick<TelegramTurn, 'lease'>,
     callback: (tx: WorkflowTransaction) => T | Promise<T>
   ) {
     return this.deps.store.transaction(callback, turn.lease)
@@ -216,7 +218,48 @@ export class TelegramProjectConversation implements TelegramConversation {
     )
   }
   private async selected(chatId: string) {
+    if (this.deps.selectChat) return Boolean(await this.deps.selectChat(chatId))
     return (await this.deps.allowedChats()).includes(chatId)
+  }
+  /** The member portal authenticated this member; every turn still re-verifies live membership through verifyMember. */
+  async bindPortalMember(input: { chatId: string; memberId: string; projectId?: string }): Promise<void> {
+    if (!(await this.selected(input.chatId)))
+      throw new DeliveryError('chat_unselected', 'This conversation is not available.', 403)
+    const member = await this.deps.verifyMember?.(input.memberId)
+    if (!member || member.id !== input.memberId)
+      throw new DeliveryError('project_chat_unlinked', 'Your member access could not be verified. Sign in again.', 403)
+    const actorId = `member:${member.email.toLowerCase()}`
+    await this.deps.store.transaction((tx) => {
+      const session = (tx.state.inbox[this.key('session', input.chatId)]?.result as Session) ?? { chatId: input.chatId, updatedAt: this.time() }
+      if (session.link?.memberId === member.id && session.link.actorId === actorId) return
+      session.link = { id: randomBytes(16).toString('hex'), memberId: member.id, actorId }
+      delete session.projectId
+      delete session.pendingComment
+      delete session.pendingQuestion
+      session.updatedAt = this.time()
+      this.put(tx, 'session', input.chatId, session)
+    })
+    if (!input.projectId || (await this.session(input.chatId)).projectId === input.projectId) return
+    const { project, guard } = await this.access(input.chatId, input.projectId)
+    await this.chooseProject({}, input.chatId, project, guard)
+  }
+  private async chooseProject(turn: Pick<TelegramTurn, 'lease'>, chatId: string, project: ProjectBinding, guard: ProjectChatGuard) {
+    const before = await this.session(chatId),
+      previous = before.briefId ? await this.read<TelegramBrief>('brief', before.briefId) : undefined
+    await this.write(turn, (tx) => {
+      const session = (tx.state.inbox[this.key('session', chatId)]?.result as Session) ?? { chatId, updatedAt: this.time() }
+      session.projectId = project.id
+      delete session.pendingComment
+      delete session.pendingQuestion
+      if ((previous?.projectId && previous.projectId !== project.id) || (previous?.guard && previous.guard.actorId !== guard.actorId))
+        delete session.briefId
+      else if (previous && previous.chatId === chatId) {
+        previous.projectId = project.id
+        previous.guard = guard
+        this.put(tx, 'brief', previous.id, previous)
+      }
+      this.put(tx, 'session', chatId, session)
+    })
   }
   private async identity(chatId: string): Promise<Identity | undefined> {
     if (!(await this.selected(chatId))) return
@@ -1258,34 +1301,10 @@ export class TelegramProjectConversation implements TelegramConversation {
     }
     if (ticket.action === 'select_project') {
       const { project, guard } = await this.access(
-          turn.chatId,
-          payload.projectId
-        ),
-        before = await this.session(turn.chatId),
-        previous = before.briefId
-          ? await this.read<TelegramBrief>('brief', before.briefId)
-          : undefined
-      await this.write(turn, (tx) => {
-        const session = (tx.state.inbox[this.key('session', turn.chatId)]
-          ?.result as Session) ?? {
-          chatId: turn.chatId,
-          updatedAt: this.time()
-        }
-        session.projectId = project.id
-        delete session.pendingComment
-        delete session.pendingQuestion
-        if (
-          (previous?.projectId && previous.projectId !== project.id) ||
-          (previous?.guard && previous.guard.actorId !== guard.actorId)
-        )
-          delete session.briefId
-        else if (previous && previous.chatId === turn.chatId) {
-          previous.projectId = project.id
-          previous.guard = guard
-          this.put(tx, 'brief', previous.id, previous)
-        }
-        this.put(tx, 'session', turn.chatId, session)
-      })
+        turn.chatId,
+        payload.projectId
+      )
+      await this.chooseProject(turn, turn.chatId, project, guard)
       const brief = await this.brief(turn.chatId)
       if (brief && !brief.featureId) {
         const review = await this.showBrief(turn,brief)

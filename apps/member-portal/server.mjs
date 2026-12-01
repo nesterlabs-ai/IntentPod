@@ -152,10 +152,26 @@ export async function startMemberServer(options={}){
           if(features){const result=await clients.features(member,decodeURIComponent(features[1]));await authorizeSession(identity);json(response,200,redactPublic(result,normalizeConfig(await loadConfig())));return}
           const runChanges=/^\/api\/member\/features\/([^/]+)\/runs\/([^/]+)\/changes$/.exec(path)
           if(runChanges){const project=await clients.requireProject(member,url.searchParams.get('projectId')),feature=await clients.coordinator(`/v1/features/${encodeURIComponent(decodeURIComponent(runChanges[1]))}`);if(feature.projectId!==project.id)throw new MemberError('project_access_denied','This task belongs to another project.',403);const result=await clients.coordinator(`/v1/features/${encodeURIComponent(feature.id)}/runs/${encodeURIComponent(decodeURIComponent(runChanges[2]))}/changes?actorId=${encodeURIComponent(`member:${member.email}`)}`,undefined,{authorize:()=>authorizeSession(identity)});await clients.requireProject(member,project.id);await authorizeSession(identity);json(response,200,redactPublic(result,normalizeConfig(await loadConfig())));return}
+          const history=/^\/api\/member\/features\/([^/]+)\/history$/.exec(path)
+          if(history){
+            const config=normalizeConfig(await loadConfig())
+            if(config.NESTERAI_CAPABILITIES!==undefined&&!capabilitiesFor(config).includes('knowledge'))throw new MemberError('capability_disabled','Enable this capability in setup before using it.',403)
+            const project=await clients.requireProject(member,url.searchParams.get('projectId')),id=decodeURIComponent(history[1]),feature=await clients.coordinator(`/v1/features/${encodeURIComponent(id)}`)
+            if(feature.projectId!==project.id)throw new MemberError('project_access_denied','This task belongs to another project.',403)
+            const result=await clients.coordinator(`/v1/features/${encodeURIComponent(id)}/history?actorId=${encodeURIComponent(`member:${member.email}`)}`,undefined,{authorize:()=>authorizeSession(identity)})
+            await clients.requireProject(member,project.id);await authorizeSession(identity)
+            json(response,200,result);return
+          }
           const gateView=/^\/api\/member\/features\/([^/]+)\/gates$/.exec(path)
           if(gateView){await clients.requireProject(member,url.searchParams.get('projectId'));const id=decodeURIComponent(gateView[1]),feature=await clients.coordinator(`/v1/features/${encodeURIComponent(id)}`);if(feature.projectId!==url.searchParams.get('projectId'))throw new MemberError('project_access_denied','This feature is outside the selected project.',403);const result=await clients.coordinator(`/v1/features/${encodeURIComponent(id)}/gates?actorId=${encodeURIComponent(`member:${member.email}`)}`);await authorizeSession(identity);json(response,200,result);return}
           if(['/api/member/google/status','/api/member/calendar/status'].includes(path)){json(response,200,await(await calendarFlow()).status(identity));return}
           if(['/api/member/google/events','/api/member/calendar/events'].includes(path)){json(response,200,await(await calendarFlow()).listEvents({...identity,timeMin:url.searchParams.get('timeMin')??undefined,timeMax:url.searchParams.get('timeMax')??undefined}));return}
+          if(path==='/api/member/chat'){
+            const config=normalizeConfig(await loadConfig()),enabled=capabilitiesFor(config)
+            if(config.NESTERAI_CAPABILITIES!==undefined&&!enabled.includes('development'))throw new MemberError('capability_disabled','Chat needs Development enabled in setup.',403)
+            const result=await clients.coordinator(`/v1/portal-chat?memberId=${encodeURIComponent(member.id)}`,undefined,{authorize:()=>authorizeSession(identity)})
+            await authorizeSession(identity);json(response,200,{entries:Array.isArray(result.entries)?result.entries:[]});return
+          }
           if(path==='/api/member/slack/status'){json(response,200,await(await slackFlow()).status(identity));return}
           throw new MemberError('not_found','Member endpoint not found.',404)
         }
@@ -168,7 +184,7 @@ export async function startMemberServer(options={}){
           await authorizeSession(identity);json(response,200,result);return
         }
         const currentConfig=normalizeConfig(await loadConfig()),enabled=capabilitiesFor(currentConfig)
-        if(currentConfig.NESTERAI_CAPABILITIES!==undefined&&((['/api/member/meetings','/api/member/transcripts','/api/member/transcripts/extract'].includes(path)&&!enabled.includes('meetings'))||(path==='/api/member/memory/sources'||path.endsWith('/answer')&&path.startsWith('/api/member/projects/'))&&!enabled.includes('knowledge')))throw new MemberError('capability_disabled','Enable this capability in setup before using it.',403)
+        if(currentConfig.NESTERAI_CAPABILITIES!==undefined&&((['/api/member/meetings','/api/member/transcripts','/api/member/transcripts/extract'].includes(path)&&!enabled.includes('meetings'))||(path==='/api/member/memory/sources'||path==='/api/member/prior-work'||path.endsWith('/answer')&&path.startsWith('/api/member/projects/'))&&!enabled.includes('knowledge')))throw new MemberError('capability_disabled','Enable this capability in setup before using it.',403)
         if(path.startsWith('/api/member/first-use/')){
           if(request.method!=='POST')throw new MemberError('not_found','Use a first-use test action.',404)
           const flow=createFirstUse({store,clients,authorize:()=>authorizeSession(identity),capabilities:enabled,configurationFingerprint:firstUseFingerprint(currentConfig)})
@@ -224,6 +240,28 @@ export async function startMemberServer(options={}){
         }
         const lifecycleAction=/^\/api\/member\/(changes|improvements|billing)\/([^/]+)\/(reconcile|review|promote)$/.exec(path)
         if(lifecycleAction){const project=await clients.requireProject(member,body.projectId),view=await clients.coordinator(`/v1/projects/${encodeURIComponent(project.id)}/view?actorId=${encodeURIComponent(`member:${member.email}`)}`),collection=lifecycleAction[1]==='changes'?view.impacts:lifecycleAction[1]==='billing'?view.billing:view.improvements,id=decodeURIComponent(lifecycleAction[2]);if(!collection?.some(item=>item.id===id))throw new MemberError('project_access_denied','This record is outside the selected project.',403);const {projectId,actorId,...fields}=body;const result=await clients.coordinator(`/v1/${lifecycleAction[1]}/${encodeURIComponent(id)}/${lifecycleAction[3]}`,{...fields,actorId:`member:${member.email}`},{authorize:()=>authorizeSession(identity)});json(response,200,result);return}
+        if(path==='/api/member/chat'){
+          if(currentConfig.NESTERAI_CAPABILITIES!==undefined&&!enabled.includes('development'))throw new MemberError('capability_disabled','Chat needs Development enabled in setup.',403)
+          // The open project is context only; the conversation rechecks membership and roles on every action.
+          const project=body.projectId?await clients.requireProject(member,body.projectId):undefined
+          if(project?.kind==='space')throw new MemberError('project_access_denied','Chat works with development projects. Choose a project.',403)
+          const fields={id:body.id,...(typeof body.action==='string'?{action:body.action}:{text:(()=>{if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000||body.text.includes('\0'))throw new MemberError('invalid_input','Write a message of up to 4000 characters.');return body.text.trim()})()})}
+          const result=await clients.coordinator('/v1/portal-chat/turns',{memberId:member.id,...(project?{projectId:project.id}:{}),...fields},{authorize:()=>authorizeSession(identity),timeoutMs:120_000})
+          await authorizeSession(identity);json(response,200,{entry:result.entry});return
+        }
+        if(path==='/api/member/prior-work'){
+          const question=text(body.question,'Question',4000),actorId=`member:${member.email}`
+          // An optional project narrows the search; it never widens it beyond current access.
+          const readable=body.projectId?[await clients.requireProject(member,body.projectId)]:await clients.allowedProjects(member)
+          if(!readable.length)throw new MemberError('project_access_denied','You do not currently have access to any project or knowledge base.',403)
+          const result=await clients.coordinator('/v1/prior-work',{actorId,question,projectIds:readable.map(project=>project.id)},{authorize:()=>authorizeSession(identity)})
+          // Invitations and live membership can change while the coordinator searches.
+          const current=new Set((await clients.allowedProjects(member)).map(project=>project.id))
+          await authorizeSession(identity)
+          const matches=(Array.isArray(result.matches)?result.matches:[]).filter(match=>current.has(match.projectId))
+          const guidance=!current.size?[]:(Array.isArray(result.guidance)?result.guidance:[]).map(({origin,...item})=>origin&&current.has(origin.projectId)?{...item,origin}:item)
+          json(response,200,{status:matches.length||guidance.length?'found':result.status==='needs_detail'?'needs_detail':'none',message:result.message,matches,guidance,matchedBy:['meaning','words','partial'].includes(result.matchedBy)?result.matchedBy:'words',searched:result.searched,unavailable:(result.unavailable??[]).length});return
+        }
         const projectLifecycle=/^\/api\/member\/projects\/([^/]+)\/(baseline|answer)$/.exec(path)
         if(projectLifecycle){const project=await clients.requireProject(member,decodeURIComponent(projectLifecycle[1]));const result=await clients.coordinator(`/v1/projects/${encodeURIComponent(project.id)}/${projectLifecycle[2]}`,{actorId:`member:${member.email}`,...(projectLifecycle[2]==='answer'?{question:body.question}:{})},{authorize:()=>authorizeSession(identity)});json(response,200,result);return}
         const projectAction=/^\/api\/member\/(attention|defects|iterations|feedback|improvements|changes|costs|outcome-observations)$/.exec(path)

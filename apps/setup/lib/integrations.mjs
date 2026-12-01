@@ -137,14 +137,32 @@ async function probeAgentModels(env,options) {
    const url=validatedBaseUrl(base,options);if(preset&&url.origin!==new URL(preset[0]).origin)throw new SetupError('model_provider_mismatch',`${spec.name}’s endpoint differs from the selected provider.`)
    const key=spec.agent==='nesterai'?(env.COORDINATOR_PROVIDER_API_KEY||env.COORDINATOR_LLM_API_KEY):env[preset?.[1]??'OPENAI_API_KEY']
    if(!key){results.push({...spec,ready:false,message:`Enter ${spec.name}’s API key.`});continue}
-   const data=await fetchJson(serviceUrl(base,'/models',options),{headers:spec.provider==='anthropic'?{'x-api-key':key,'anthropic-version':'2023-06-01'}:{Authorization:`Bearer ${key}`}},options)
+   if(spec.provider==='anthropic'){const result=await anthropicModel(spec,base,key,options);if(!result.ready){results.push({agent:spec.agent,model:spec.model,provider:spec.provider,authMode:'api_key',ready:false,message:result.message,models:result.models});continue}models=result.models}
+   else{
+   const data=await fetchJson(serviceUrl(base,'/models',options),{headers:{Authorization:`Bearer ${key}`}},options)
    if(!Array.isArray(data.data))throw new SetupError('invalid_model_catalog',`${spec.name}’s provider did not return a model catalog.`,502)
    models=data.data.filter(model=>typeof model.id==='string').slice(0,1000).map(model=>({id:model.id,label:model.id}))
+   }
   }
   const ready=models.some(model=>model.id===spec.model);results.push({agent:spec.agent,model:spec.model,provider:spec.provider,authMode:spec.mode??'api_key',ready,message:ready?`${spec.name}’s account and model catalog are verified.`:`${spec.name}’s model is not in this account’s catalog.`,models})
  }
  const ready=results.every(result=>result.ready)
  return {kind:'models',status:ready?'connected':'incomplete',message:ready?(hasCapability(env,'development')?'Sarah and NesterAI model connections are verified. Inference has not been run.':'NesterAI model connection is verified. Inference has not been run.'):results.filter(result=>!result.ready).map(result=>result.message).join(' '),details:{agents:results.map(({models,...result})=>result),inferenceVerified:false},choices:{models:results[0]?.models??[]}}
+}
+// Anthropic pages its catalog (20 by default) and accepts aliases, so the chosen model is checked directly.
+async function anthropicModel(spec,base,key,options){
+ const headers={'x-api-key':key,'anthropic-version':'2023-06-01'},list=serviceUrl(base,'/models',options);list.searchParams.set('limit','1000')
+ const call=async url=>{const response=await (options.fetchClient??fetch)(url,{headers,redirect:'error',signal:AbortSignal.timeout(options.timeoutMs??15_000)});return {status:response.status,body:response.ok?await response.json().catch(()=>({})):null}}
+ const catalog=await call(list)
+ if(catalog.status===401)return {ready:false,models:[],message:`Anthropic rejected ${spec.name}’s API key. Create a key in the Claude Console and paste it again.`}
+ if(catalog.status===403)return {ready:false,models:[],message:`${spec.name}’s Anthropic API key cannot list models. Check the key’s workspace permissions.`}
+ if(!catalog.body||!Array.isArray(catalog.body.data))throw new SetupError('invalid_model_catalog',`Anthropic did not return ${spec.name}’s model catalog (HTTP ${catalog.status}).`,502)
+ const models=catalog.body.data.filter(model=>typeof model.id==='string').slice(0,1000).map(model=>({id:model.id,label:typeof model.display_name==='string'?`${model.display_name} (${model.id})`:model.id}))
+ if(models.some(model=>model.id===spec.model))return {ready:true,models}
+ const selected=await call(serviceUrl(base,`/models/${encodeURIComponent(spec.model)}`,options))
+ if(selected.body&&typeof selected.body.id==='string')return {ready:true,models:[...models,{id:spec.model,label:`${spec.model} → ${selected.body.id}`}]}
+ const examples=models.slice(0,3).map(model=>model.id).join(', ')
+ return {ready:false,models,message:`Anthropic has no model “${spec.model}” for ${spec.name}’s key. Use a model ID${examples?`, such as ${examples}`:''}.`}
 }
 async function probeModels(env,options) {
   if(env.NESTERAI_CAPABILITIES!==undefined||env.NESTERAI_MODELS_SHARED!==undefined||!hasCapability(env,'development'))return probeAgentModels(env,options)

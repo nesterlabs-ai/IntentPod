@@ -1,6 +1,7 @@
 import {TelegramProjectConversation} from './telegram-projects.js'
 import {createConversationModel} from './conversation-model.js'
 import {TelegramPrivateChat,privateChatResponder,assistantDisplayName} from './telegram-chat.js'
+import {PortalProjectChat,isPortalChatId} from './portal-chat.js'
 import { KnowledgeSpaces } from './spaces.js'
 import {anthropicModelFetch} from './anthropic-model.js'
 import type {AutomationConnection} from './automation.js'
@@ -46,7 +47,7 @@ export async function startCoordinator(env: NodeJS.ProcessEnv = process.env): Pr
     projects = configured
   }
   const store = new PostgresWorkflowStore(databaseUrl, env.COORDINATOR_NAMESPACE ?? 'default')
-  let telegramChat:TelegramPrivateChat|undefined;let telegramProjects:TelegramProjectConversation|undefined;let chatStore:PostgresWorkflowStore|undefined
+  let telegramChat:TelegramPrivateChat|undefined;let telegramProjects:TelegramProjectConversation|undefined;let chatStore:PostgresWorkflowStore|undefined;let portalStore:PostgresWorkflowStore|undefined;let portalChat:PortalProjectChat|undefined
   const privateChats=JSON.parse(env.TELEGRAM_PRIVATE_CHATS||'[]') as unknown
   if(!Array.isArray(privateChats)||privateChats.length>100||privateChats.some(id=>typeof id!=='string'||!/^[1-9][0-9]{0,15}$/.test(id)))throw new Error('Invalid Telegram private chats')
   const sourceConnections=env.COORDINATOR_SOURCES_FILE?JSON.parse(await readFile(env.COORDINATOR_SOURCES_FILE,'utf8')) as SourceConnection[]:[]
@@ -80,20 +81,26 @@ export async function startCoordinator(env: NodeJS.ProcessEnv = process.env): Pr
       if(current){if(canonicalJson(current.board)!==canonicalJson(project.board)||canonicalJson(current.repository)!==canonicalJson(project.repository))throw new Error('configured project identity differs from its durable registry');continue}
       await connections.register(project,()=>coordinator.registerProject(project))
     }
+    const assistantName=async()=>{if(env.NESTERAI_ASSISTANT_CONFIG_FILE){try{return assistantDisplayName(JSON.parse(await readFile(env.NESTERAI_ASSISTANT_CONFIG_FILE,'utf8')).name)}catch{}}return assistantDisplayName(env.NESTERAI_ASSISTANT_NAME)}
+    const verifyMember=async(memberId:string)=>{if(!env.MEMBER_PORTAL_INTERNAL_URL||!env.MEMBER_PORTAL_INTERNAL_TOKEN)return undefined;try{const response=await fetch(env.MEMBER_PORTAL_INTERNAL_URL.replace(/\/$/,'')+'/api/operator/telegram-identity',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{authorization:'Bearer '+env.MEMBER_PORTAL_INTERNAL_TOKEN,'content-type':'application/json'},body:JSON.stringify({memberId})});if(!response.ok){await response.body?.cancel();return undefined}const body=await response.json() as {member?:{id:string;email:string;projectIds:string[]}};return body.member}catch{return undefined}}
+    const config=env.COORDINATOR_LLM_BASE_URL?{baseUrl:env.COORDINATOR_LLM_BASE_URL,apiKey:required(env,'COORDINATOR_LLM_API_KEY'),model:required(env,'COORDINATOR_LLM_MODEL'),managedGateway:env.COORDINATOR_AUTH_MODE==='chatgpt_subscription',assistantName}:undefined
+    if(development&&env.MEMBER_PORTAL_INTERNAL_URL&&env.MEMBER_PORTAL_INTERNAL_TOKEN){
+      portalStore=new PostgresWorkflowStore(databaseUrl,(env.COORDINATOR_NAMESPACE??'default')+':portal-project-chat');await portalStore.migrate()
+      // The portal has no chat list; it owns the chat identities it derives from signed-in members.
+      const portalProjects=new TelegramProjectConversation({store:portalStore,coordinator,board,account:'portal',model:config?createConversationModel(config,modelFetch):undefined,allowedChats:()=>[],selectChat:isPortalChatId,verifyMember,memberPortalUrl:env.MEMBER_PORTAL_PUBLIC_URL||'http://127.0.0.1:'+(env.MEMBER_PORTAL_BROWSER_PORT||'3510'),assistantName,development:()=>development})
+      portalChat=new PortalProjectChat(portalStore,portalProjects)
+    }
     if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_WEBHOOK_SECRET){
       chatStore=new PostgresWorkflowStore(databaseUrl,(env.COORDINATOR_NAMESPACE??'default')+':telegram-private-chat');await chatStore.migrate()
-      const assistantName=async()=>{if(env.NESTERAI_ASSISTANT_CONFIG_FILE){try{return assistantDisplayName(JSON.parse(await readFile(env.NESTERAI_ASSISTANT_CONFIG_FILE,'utf8')).name)}catch{}}return assistantDisplayName(env.NESTERAI_ASSISTANT_NAME)}
       const policy=async()=>{if(!env.TELEGRAM_PRIVATE_CHATS_FILE)return undefined;try{const value=JSON.parse(await readFile(env.TELEGRAM_PRIVATE_CHATS_FILE,'utf8'));return value.botId===env.TELEGRAM_BOT_TOKEN?.split(':')[0]?value:null}catch{return null}}
       const allowedChats=async()=>{const value=await policy();return value===undefined?privateChats:Array.isArray(value?.allowedChats)?value.allowedChats.filter((id:unknown)=>typeof id==='string'&&/^[1-9][0-9]{0,15}$/.test(id)):[]}
       const configuredIdentities=async()=>{const value=await policy();if(value!==undefined)return Array.isArray(value?.projectIdentities)?value.projectIdentities:[];const rows:Array<{chatId:string;actorId:string;projectIds:string[]}>=[];for(const route of Object.values(JSON.parse(env.TELEGRAM_NATIVE_ROUTES||'{}')) as Array<{projectId:string;actors:Record<string,string>}>)for(const [chatId,email]of Object.entries(route.actors))rows.push({chatId,actorId:'member:'+email.toLowerCase(),projectIds:[route.projectId]});return rows}
-      const verifyMember=async(memberId:string)=>{if(!env.MEMBER_PORTAL_INTERNAL_URL||!env.MEMBER_PORTAL_INTERNAL_TOKEN)return undefined;try{const response=await fetch(env.MEMBER_PORTAL_INTERNAL_URL.replace(/\/$/,'')+'/api/operator/telegram-identity',{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{authorization:'Bearer '+env.MEMBER_PORTAL_INTERNAL_TOKEN,'content-type':'application/json'},body:JSON.stringify({memberId})});if(!response.ok){await response.body?.cancel();return undefined}const body=await response.json() as {member?:{id:string;email:string;projectIds:string[]}};return body.member}catch{return undefined}}
-      const config=env.COORDINATOR_LLM_BASE_URL?{baseUrl:env.COORDINATOR_LLM_BASE_URL,apiKey:required(env,'COORDINATOR_LLM_API_KEY'),model:required(env,'COORDINATOR_LLM_MODEL'),managedGateway:env.COORDINATOR_AUTH_MODE==='chatgpt_subscription',assistantName}:undefined
       telegramProjects=new TelegramProjectConversation({store:chatStore,coordinator,board,account:env.TELEGRAM_BOT_TOKEN.split(':')[0],model:config?createConversationModel(config,modelFetch):undefined,allowedChats,configuredIdentities,verifyMember,memberPortalUrl:env.MEMBER_PORTAL_PUBLIC_URL||'http://127.0.0.1:'+(env.MEMBER_PORTAL_BROWSER_PORT||'3510'),assistantName,development:()=>development})
       telegramChat=new TelegramPrivateChat(chatStore,{botToken:env.TELEGRAM_BOT_TOKEN,webhookSecret:env.TELEGRAM_WEBHOOK_SECRET,allowedChats,assistantName,conversation:telegramProjects,reply:config?privateChatResponder(config,modelFetch):async()=> 'Connect the assistant AI account in Pod setup to enable brainstorming.'})
     }
-  } catch (error) { await chatStore?.close();await store.close(); throw error }
-  const server = createCoordinatorService({ token, coordinator, connections, board, native,telegramChat,telegramProjects, capabilities, spaces, sourceImports:sourceImports! })
-  try { await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve) }) } catch (error) { await chatStore?.close();await store.close(); throw error }
+  } catch (error) { await chatStore?.close();await portalStore?.close();await store.close(); throw error }
+  const server = createCoordinatorService({ token, coordinator, connections, board, native,telegramChat,telegramProjects,portalChat, capabilities, spaces, sourceImports:sourceImports!, memoryCompiler })
+  try { await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(port, host, resolve) }) } catch (error) { await chatStore?.close();await portalStore?.close();await store.close(); throw error }
   let closing = false; let work: Promise<unknown> | undefined;let chatWork:Promise<unknown>|undefined
   const tick = () => {
     if (closing || work) return
@@ -106,7 +113,7 @@ export async function startCoordinator(env: NodeJS.ProcessEnv = process.env): Pr
     closing = true; clearInterval(timer);clearInterval(chatTimer)
     await new Promise<void>((resolve) => server.close(() => resolve()))
     await work;await chatWork
-    await chatStore?.close();await store.close()
+    await chatStore?.close();await portalStore?.close();await store.close()
   }
   const address = server.address()
   return { close, port: typeof address === 'object' && address ? address.port : port }

@@ -112,7 +112,9 @@ To bring board content into the **knowledge wiki**, open **Project boards → Bo
 
 In **Projects**, select a project name to open its board. Expand **Project settings** to inspect its working files and connections. Select **New task** to propose work, or open a card to see its requirements, discussion, code changes and test results. **Needs your attention** lists questions and decisions for your role. **Agents** shows who is working on each assignment.
 
-For a larger build, brainstorm with NesterAI in Telegram, then ask it to split the design into deliverables. An authorized approver can review the plan, its acceptance checks and the requested permissions together. Sarah picks up approved tasks as their prerequisites pass independent review.
+For a larger build, brainstorm with NesterAI in **Chat with NesterAI** in the member portal, or in Telegram, then ask it to split the design into deliverables. An authorized approver can review the plan, its acceptance checks and the requested permissions together. Sarah picks up approved tasks as their prerequisites pass independent review.
+
+The portal chat needs no Telegram or Slack. It uses the project you have open, keeps drafts and approvals identical to Telegram, and rechecks your access on every message.
 
 To connect a private Telegram chat, save the bot token and callback under **Integrations → Telegram**, then send `/start`. When you’re ready for project work, open your member invitation, send `/link` to the bot, confirm the code in the member portal, and use `/projects` to select your project. The included board needs a current project member and an invitation for the same email. [Telegram setup](docs/SELF-HOSTING.md#service-configuration-and-optional-providers) · [Working with project tasks](docs/MEMBER-ONBOARDING.md#work-together-on-project-tasks)
 
@@ -123,6 +125,7 @@ For team updates, you can also connect Slack, Teams, WhatsApp Business or email 
 Invite a member to a project or shared knowledge base. In the setup console, choose **First-use tests → Open member first-use tests**. Sign in with the invited identity and select the capability you want to try.
 
 - **Knowledge.** Add a document, ask a question it answers, and follow the citation to the original passage.
+- **Prior work.** In **Knowledge and notes**, ask the selected project a question in the conversation. If it has no answer, choose **Check previous projects** to ask every project you can open the same question. The reply leads with the accepted work that solved it and its cited reason; **See the full story** opens approvals, checks and the delivered code change in a side panel.
 - **Meetings.** With the host’s permission, say the phrase shown in the portal during a meeting. Open the resulting transcript and find the phrase in the project’s knowledge base.
 - **Development.** Propose the small documentation change shown in the portal. An approver reviews the plan, Sarah implements it, and an independent reviewer checks the delivered commit.
 

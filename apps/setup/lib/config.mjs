@@ -178,6 +178,12 @@ export function createConfigStore({directory,sourceRoot}) {
       if(patch.step!==undefined&&!STEPS.has(patch.step))throw new SetupError('invalid_step','Unsupported setup step.')
       if(profile==='foundation'&&patch.fields?.NESTERAI_CAPABILITIES===undefined){envPatch.NESTERAI_CAPABILITIES='meetings,knowledge,development';envPatch.MEMBER_MEETING_CAPTURE_ENABLED='true'}
       const modelEnv={...current.env,...envPatch}
+      // NesterAI has one key field for every provider. A key saved for another provider or for ChatGPT sign-in is never reused.
+      if(('COORDINATOR_LLM_PROVIDER' in envPatch||'COORDINATOR_AUTH_MODE' in envPatch)&&(modelEnv.NESTERAI_MODELS_SHARED!=='true'||modelEnv.NESTERAI_MODELS_SHARED_FROM==='nesterai')){
+        const provider=modelEnv.COORDINATOR_LLM_PROVIDER??'openai',mode=modelEnv.COORDINATOR_AUTH_MODE??'api_key'
+        const changed=provider!==(current.env.COORDINATOR_LLM_PROVIDER??'openai')||(current.env.COORDINATOR_AUTH_MODE??'api_key')!=='api_key'
+        if(mode==='api_key'&&changed&&!envPatch.COORDINATOR_PROVIDER_API_KEY)for(const key of ['COORDINATOR_PROVIDER_API_KEY','COORDINATOR_LLM_API_KEY'])envPatch[key]=modelEnv[key]=''
+      }
       if(capabilitiesFor(modelEnv).includes('development')&&modelEnv.NESTERAI_MODELS_SHARED==='true'&&modelEnv.NESTERAI_MODELS_SHARED_FROM==='nesterai'){
         const provider=modelEnv.COORDINATOR_LLM_PROVIDER??'openai',mode=modelEnv.COORDINATOR_AUTH_MODE??'api_key'
         const presets={openai:['openai','https://api.openai.com/v1','OPENAI_API_KEY'],anthropic:['anthropic','https://api.anthropic.com/v1','ANTHROPIC_API_KEY'],openrouter:['openrouter','https://openrouter.ai/api/v1','OPENROUTER_API_KEY'],deepseek:['custom','https://api.deepseek.com/v1','DEEPSEEK_API_KEY'],custom:['custom','','OPENAI_API_KEY']},preset=presets[provider]

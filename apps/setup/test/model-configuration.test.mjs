@@ -49,3 +49,17 @@ test('NesterAI subscription sharing gives Sarah the private gateway route and ne
  await store.update({fields:{COORDINATOR_AUTH_MODE:'api_key',COORDINATOR_LLM_BASE_URL:'https://api.openai.com/v1'}})
  env=(await store.load()).env;assert.equal(env.OPENAI_API_KEY,'');assert.equal(env.COORDINATOR_LLM_API_KEY,'');assert.equal(env.SARAH_AUTH_MODE,'api_key');assert.equal(env.SARAH_PROVIDER,'openai');assert.equal(env.NESTERAI_MODEL_GATEWAY_ENABLED,'false')
 })
+
+test('switching NesterAI to Claude never reuses the key saved for another provider',async t=>{
+ const {store}=await fixture(t)
+ await store.update({fields:{NESTERAI_MODELS_SHARED:'true',NESTERAI_MODELS_SHARED_FROM:'nesterai',COORDINATOR_LLM_PROVIDER:'openai',COORDINATOR_AUTH_MODE:'api_key',COORDINATOR_LLM_BASE_URL:'https://api.openai.com/v1',COORDINATOR_LLM_MODEL:'openai-model'},secrets:{COORDINATOR_PROVIDER_API_KEY:'fixture-openai-key'}})
+ let env=(await store.load()).env;assert.equal(env.OPENAI_API_KEY,'fixture-openai-key')
+ await store.update({fields:{COORDINATOR_LLM_PROVIDER:'anthropic',COORDINATOR_LLM_BASE_URL:'https://api.anthropic.com/v1',COORDINATOR_LLM_MODEL:'claude-model'}})
+ env=(await store.load()).env
+ assert.equal(env.COORDINATOR_PROVIDER_API_KEY,'');assert.equal(env.COORDINATOR_LLM_API_KEY,'');assert.equal(env.ANTHROPIC_API_KEY??'','');assert.equal(env.SARAH_PROVIDER,'anthropic')
+ await store.update({fields:{COORDINATOR_LLM_PROVIDER:'anthropic'},secrets:{COORDINATOR_PROVIDER_API_KEY:'fixture-claude-key'}})
+ env=(await store.load()).env
+ assert.equal(env.COORDINATOR_LLM_API_KEY,'fixture-claude-key');assert.equal(env.ANTHROPIC_API_KEY,'fixture-claude-key')
+ await store.update({fields:{COORDINATOR_LLM_MODEL:'claude-other'}})
+ assert.equal((await store.load()).env.COORDINATOR_LLM_API_KEY,'fixture-claude-key','unrelated edits keep the key saved for the same provider')
+})

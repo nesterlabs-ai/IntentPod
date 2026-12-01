@@ -1,6 +1,7 @@
 import type {TelegramPrivateChat} from './telegram-chat.js'
 import type {TelegramProjectConversation} from './telegram-projects.js'
 import type { KnowledgeSpaces } from './spaces.js'
+import { PriorWork } from './prior-work.js'
 import { timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http'
 import { DeliveryError, type ProjectBinding } from '@nester/delivery'
@@ -8,7 +9,7 @@ import type { DeliveryCoordinator } from './engine.js'
 import type { ConnectionRuntime } from './connection-runtime.js'
 import type { BoardAdapter } from '@nester/delivery'
 
-export interface CoordinatorServiceConfig { token: string; sourceImports?:import('./source-imports.js').SourceImports; spaces?: KnowledgeSpaces; capabilities?: string[]; coordinator: DeliveryCoordinator; maxBodyBytes?: number; connections?: ConnectionRuntime; board?: BoardAdapter; native?:import('./runtime-wiring.js').NativeChannels; telegramChat?:TelegramPrivateChat;telegramProjects?:TelegramProjectConversation }
+export interface CoordinatorServiceConfig { token: string; sourceImports?:import('./source-imports.js').SourceImports; spaces?: KnowledgeSpaces; capabilities?: string[]; coordinator: DeliveryCoordinator; maxBodyBytes?: number; connections?: ConnectionRuntime; board?: BoardAdapter; native?:import('./runtime-wiring.js').NativeChannels; telegramChat?:TelegramPrivateChat;telegramProjects?:TelegramProjectConversation; portalChat?: import('./portal-chat.js').PortalProjectChat; now?: () => string; memoryCompiler?: import('./memory-compiler.js').MemoryCompiler }
 function matches(actual: string | undefined, expected: string): boolean {
   if (!actual) return false
   const left = Buffer.from(actual); const right = Buffer.from(expected)
@@ -36,6 +37,7 @@ function send(response: ServerResponse, status: number, body: unknown): void {
 }
 export function createCoordinatorService(config: CoordinatorServiceConfig): Server {
   if (!config.token || config.token.length < 24) throw new Error('coordinator internal token must contain at least 24 characters')
+  const priorWork = new PriorWork({ store: config.coordinator.store, lifecycle: config.coordinator.lifecycle, spaces: config.spaces, compiler: config.memoryCompiler, now: config.now ?? (() => new Date().toISOString()) })
   return createServer(async (request, response) => {
     try {
       const url = new URL(request.url ?? '/', 'http://coordinator.internal')
@@ -80,6 +82,12 @@ export function createCoordinatorService(config: CoordinatorServiceConfig): Serv
       if (!matches(request.headers.authorization, `Bearer ${config.token}`)) { send(response, 401, { code: 'unauthorized', because: 'valid internal identity is required' }); return }
       if(request.method==='GET'&&url.pathname==='/v1/telegram/private-chats'){send(response,200,{chats:await config.telegramChat?.discoveredChats()??[]});return}
       if(request.method==='GET'&&url.pathname==='/v1/telegram/project-chats'){send(response,200,await config.telegramProjects?.projectChats()??{chats:[]});return}
+      if(url.pathname==='/v1/portal-chat'||url.pathname==='/v1/portal-chat/turns'){
+        if(!config.portalChat)throw new DeliveryError('portal_chat_unavailable','Chat needs Development enabled and the member portal connected.',503)
+        if(request.method==='GET'&&url.pathname==='/v1/portal-chat'){send(response,200,await config.portalChat.transcript(url.searchParams.get('memberId')??''));return}
+        if(request.method==='POST'&&url.pathname==='/v1/portal-chat/turns'){const body=await readBody(request,config.maxBodyBytes??512000);send(response,200,await config.portalChat.send({memberId:body.memberId,projectId:body.projectId,id:body.id,text:body.text,action:body.action}));return}
+        throw new DeliveryError('not_found','Chat endpoint not found.',404)
+      }
       if(request.method==='GET'&&url.pathname==='/v1/telegram/project-requests'&&config.telegramProjects){send(response,200,{requests:await config.telegramProjects.setupRequests()});return}
       const coordinator = config.coordinator
       const development = !config.capabilities || config.capabilities.includes('development')
@@ -134,6 +142,11 @@ export function createCoordinatorService(config: CoordinatorServiceConfig): Serv
         if(url.pathname.endsWith('/answer')&&knowledge){send(response,200,await coordinator.lifecycle.answer(id,body.actorId,body.question));return}
         throw new DeliveryError('capability_disabled','Enable this capability in setup before using it.',403)
       }
+      if (request.method === 'POST' && url.pathname === '/v1/prior-work') {
+        if (!knowledge) throw new DeliveryError('capability_disabled', 'Enable knowledge in setup before searching prior work.', 403)
+        const body = await readBody(request, config.maxBodyBytes ?? 512000)
+        send(response, 200, await priorWork.find({ actorId: body.actorId, question: body.question, projectIds: body.projectIds }, { development })); return
+      }
       const wikiAction = /^\/v1\/projects\/([^/]+)\/wiki\/(edit|resolve|retry|retract)$/.exec(url.pathname)
       if (request.method === 'POST' && wikiAction) {
         if (!knowledge) throw new DeliveryError('capability_disabled', 'Enable knowledge in setup before using wiki actions.', 403)
@@ -151,6 +164,8 @@ export function createCoordinatorService(config: CoordinatorServiceConfig): Serv
       if (request.method === 'GET') {
         const workspace=/^\/v1\/projects\/([^/]+)\/workspace$/.exec(url.pathname)
         if(workspace){send(response,200,await coordinator.workspace.view(decodeURIComponent(workspace[1]),url.searchParams.get('actorId')??''));return}
+        const history=/^\/v1\/features\/([^/]+)\/history$/.exec(url.pathname)
+        if(history){if(!knowledge)throw new DeliveryError('capability_disabled','Enable knowledge in setup before reading decision history.',403);send(response,200,await priorWork.history(decodeURIComponent(history[1]),url.searchParams.get('actorId')??''));return}
         const changes=/^\/v1\/features\/([^/]+)\/runs\/([^/]+)\/changes$/.exec(url.pathname)
         if(changes){send(response,200,await coordinator.workspace.changes(decodeURIComponent(changes[1]),decodeURIComponent(changes[2]),url.searchParams.get('actorId')??''));return}
         if (url.pathname === '/v1/connections' && config.connections) { send(response, 200, { connections: await config.connections.list() }); return }
