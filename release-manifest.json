@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
   "version": "0.1.0",
-  "sourceRevision": "ed34247e17e80ed70898016ba7b689effca92fc7",
+  "sourceRevision": "894740fe0c0b6c0c99e80cb43d032579ce51557b",
   "sourceSnapshot": "working-tree bytes identified by hashes; no Git history included",
-  "buildId": "3bdfc75cb9a3bfd4f26e23683e1144b7059d03bbc6d96a091782db03103e64c7",
+  "buildId": "b9ef86347acd1d7d59139d1ee4ea92298ddd07cec8910b73ec1a89a05dbc6a13",
   "files": [
     {
       "path": ".dockerignore",
@@ -19,8 +19,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "b099788d84f11ef3f9f581b7e7422cd12ffd52e69bb559771c7066dba834fed3",
-      "bytes": 6717,
+      "sha256": "cf61fa6cea0f4418dec499bb5b744e72cc9d22b948daeacf95ceb035af512508",
+      "bytes": 6894,
       "mode": 420
     },
     {
@@ -1053,6 +1053,12 @@
       "path": "integrations/hermes/tests/fake_hermes.py",
       "sha256": "0daf12a24ce9b3087111cb9c1715dbc260c076935c574fc6a428e72c4e7ad6d2",
       "bytes": 2780,
+      "mode": 420
+    },
+    {
+      "path": "integrations/hermes/tests/requirements.txt",
+      "sha256": "236ee2abc5d4fe8bfbf05473a95598bacd018dbcd971e92939e48a0991de55d8",
+      "bytes": 546,
       "mode": 420
     },
     {
