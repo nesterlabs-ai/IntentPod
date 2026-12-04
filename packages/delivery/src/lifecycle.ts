@@ -70,9 +70,16 @@ export interface CompanyLesson extends LessonContent {
   updatedAt: string
 }
 export interface LessonContribution { projectId: string; draftIds: string[]; episodeIds: string[]; publishedBy: string; publishedAt: string }
+/**
+ * Whether a project may contribute de-identified lessons to the company. Client
+ * terms can forbid reuse, so a project shares nothing until a scope approver
+ * turns this on. Turning it off withdraws everything the project contributed.
+ */
+export interface LessonSharing { enabled: boolean; setBy: string; setAt: string }
 export interface LifecycleState {
   changeEpisodes?:Record<string,ChangeEpisode>; lessonDrafts?:Record<string,LessonDraft>
   companyLessons?:Record<string,CompanyLesson>; lessonProvenance?:Record<string,Record<string,LessonContribution>>
+  lessonSharing?:Record<string,LessonSharing>
   billing?:Record<string,{id:string;projectId:string;provider:string;startsAt:string;endsAt:string;assignmentIds:string[];actualCostMicros:number;meterCostMicros:number;varianceMicros:number;state:'matched'|'needs_review'|'disputed';actorId:string;recordedAt:string;evidence:EvidenceReference;reviewedBy?:string;reviewReason?:string}>
   automationRuns?:Record<string,{projectId:string;lastCompletedAt:string;records:number}>
   reviewRuns?:Record<string,ReviewRun>

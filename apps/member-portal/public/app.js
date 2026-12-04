@@ -116,6 +116,11 @@ export function createMemberController({ request, onChange = () => {}, nonce = (
       await request(`/company-lessons/${encodeURIComponent(lessonId)}/withdraw`,{method:'POST',body:{projectId}})
       update({companyLessons:undefined});return this.loadLessons()
     },
+    async setLessonSharing(enabled) {
+      requireProject('read');const projectId=model.selectedProjectId
+      const result=await request('/lesson-sharing',{method:'POST',body:{projectId,enabled}})
+      update({companyLessons:undefined});await this.loadLessons();return result
+    },
     async loadCompanyLessons() { const result=await request('/company-lessons',{method:'POST',body:{}});return update({companyLessons:Array.isArray(result.lessons)?result.lessons:[]}) },
     async selectProject(projectId) {
       if (!model.projects.some((project) => project.id === projectId)) throw new Error('Choose a project from your current access list.')
@@ -605,6 +610,9 @@ async function initialize() {
 
       if(target.dataset.lessonDecide){const action=target.dataset.lessonDecide;if(action==='reject'&&!confirm('Reject this lesson draft? It will not be offered to the company.'))return;void perform(async()=>{await controller.decideLesson(target.dataset.draft,action);toast(action==='publish'?'Lesson published. Everyone at the company can now read it, without this project\'s name.':'Draft rejected.')});return}
       if(target.dataset.lessonWithdraw){if(!confirm('Withdraw this project\'s support for the lesson? A lesson no project supports is no longer shown.'))return;void perform(async()=>{await controller.withdrawLesson(target.dataset.lessonWithdraw);toast('Support withdrawn.')});return}
+      if(target.dataset.lessonSharing){const enabled=target.dataset.lessonSharing==='on',supported=controller.getState().lessons?.published?.length??0
+        if(!confirm(enabled?'Allow this project to share de-identified lessons with everyone at the company? Check the client\'s terms first. Changes already recorded here will be drafted too, and nothing is published until a lead approves it.':`Stop sharing lessons from this project?${supported?` This withdraws the project's support from ${supported} published lesson${supported===1?'':'s'}.`:''} Drafting stops; the project's own records stay.`))return
+        void perform(async()=>{const result=await controller.setLessonSharing(enabled);toast(enabled?'This project now shares lessons. A lead still approves each one.':`Sharing stopped.${result?.withdrawn?` ${result.withdrawn} lesson${result.withdrawn===1?'':'s'} withdrawn.`:''}`)});return}
       if(target.hasAttribute('data-load-company-lessons')){void perform(()=>controller.loadCompanyLessons());return}
       if(target.hasAttribute('data-check-prior')){const question=target.dataset.question;if(question)void perform(()=>askKnowledge(question,'all',true));return}
       if(target.dataset.chatAction){void sendChat({action:target.dataset.chatAction,label:target.dataset.chatLabel});return}

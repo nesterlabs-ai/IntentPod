@@ -57,9 +57,13 @@ jobs, graph views and curation use the coordinator and PostgreSQL.
   that led to accepted follow-up work, and requirements changed after approval.
   The configured model drafts at most two lessons per episode; drafts whose
   outcome is not in the record or that identify the project (including ticket
-  numbers, commit hashes and file paths) are refused. A project lead publishes,
-  edits (checked again) or rejects drafts in the portal, and can withdraw support.
-  Lessons are reconciled across projects (provisional, proven, superseded).
+  numbers, commit hashes and file paths) are refused. A project shares nothing
+  until a scope approver turns sharing on from the portal Knowledge page;
+  until then its changes are recorded but not drafted. Turning sharing off
+  withdraws every lesson the project supports. A project lead publishes, edits
+  (checked again) or rejects drafts in the portal, and can withdraw support.
+  Lessons are reconciled across projects (provisional, proven, superseded); the
+  portal shows this as the number of projects that reported a lesson.
   Lessons are not yet given to Sarah, used in brief drafting or prior-work
   search, merged with the knowledge-base spine, or derived from git history and
   external tickets. Code rewrites of earlier accepted work are not detected yet.

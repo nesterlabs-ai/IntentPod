@@ -27,6 +27,7 @@ test('company lessons derive identity from the session, keep decisions with the 
         if (path.startsWith('/v1/projects/intake-a/lessons')) return { projectId: 'intake-a', canPublish: true, drafts: [], published: [] }
         if (path === '/v1/company-lessons') { revokeDuringRead?.(); return { lessons: [{ ...lesson, fromYourProjects: [{ projectId: 'intake-a', projectName: 'Fixture intake-a' }] }] } }
         if (path.startsWith('/v1/lesson-drafts/')) return { id: 'draft-1', projectId: 'intake-a', state: body.action === 'publish' ? 'published' : 'rejected' }
+        if (path === '/v1/projects/intake-a/lesson-sharing') return { projectId: 'intake-a', sharing: { enabled: body.enabled, setBy: body.actorId, setAt: '2026-12-04T00:00:00Z' }, withdrawn: 0 }
         if (path.startsWith('/v1/company-lessons/')) return { ...lesson, projectCount: 0, status: 'withdrawn' }
         throw new Error('unexpected coordinator path ' + path)
       }
@@ -55,6 +56,12 @@ test('company lessons derive identity from the session, keep decisions with the 
   assert.equal((await lead.post('/lesson-drafts/draft-1', { projectId: 'intake-a', action: 'approve' })).status, 400)
   assert.equal((await outsider.post('/lesson-drafts/draft-1', { projectId: 'intake-a', action: 'publish' })).status, 403)
 
+  // Sharing is set for the project in the body, as the session's member; the coordinator checks the approver role.
+  await lead.post('/lesson-sharing', { projectId: 'intake-a', enabled: true, actorId: 'member:someone-else@example.test' })
+  assert.deepEqual(calls.at(-1), { path: '/v1/projects/intake-a/lesson-sharing', body: { actorId: 'member:lead@example.test', enabled: true } })
+  assert.equal((await lead.post('/lesson-sharing', { projectId: 'intake-a', enabled: 'yes' })).status, 400)
+  assert.equal((await outsider.post('/lesson-sharing', { projectId: 'intake-a', enabled: true })).status, 403)
+
   await lead.post('/company-lessons/pdf-table-extraction/withdraw', { projectId: 'intake-a' })
   assert.deepEqual(calls.at(-1), { path: '/v1/company-lessons/pdf-table-extraction/withdraw', body: { actorId: 'member:lead@example.test', projectId: 'intake-a' } })
 
@@ -71,7 +78,7 @@ test('company lessons derive identity from the session, keep decisions with the 
 test('the lessons section shows lead actions only to leads, and the source records only inside the project', () => {
   const draft = { id: 'draft-1', projectId: 'intake-a', state: 'pending_review', content, createdAt: '2026-11-30T00:00:00Z', episodes: [{ kind: 'delivery_decisions', taskTitle: 'Import supplier invoices', text: 'Task: Import supplier invoices <script>' }] }
   const refused = { ...draft, id: 'draft-2', state: 'refused', refusal: 'It names a project: "Fixture intake-a".' }
-  const lead = renderLessons({ lessons: { canPublish: true, drafts: [draft, refused], published: [{ ...lesson, contribution: {} }] } })
+  const lead = renderLessons({ lessons: { sharing: { enabled: true }, canPublish: true, drafts: [draft, refused], published: [{ ...lesson, contribution: {} }] } })
   assert.match(lead, /data-lesson-decide="publish" data-draft="draft-1"/)
   assert.doesNotMatch(lead, /data-lesson-decide="publish" data-draft="draft-2"/, 'a refused draft is published only through corrected wording')
   assert.match(lead, /data-lesson-edit="draft-2"/)
@@ -83,5 +90,24 @@ test('the lessons section shows lead actions only to leads, and the source recor
   assert.equal(renderLessons({ customer: true, lessons: { canPublish: false, drafts: [draft], published: [] } }), '')
   const company = renderLessons({ lessons: { canPublish: false, drafts: [], published: [] }, companyLessons: [{ ...lesson, fromYourProjects: [] }] })
   assert.match(company, /All company lessons/)
-  assert.match(company, /reported by 1 project/)
+  assert.match(company, /Reported by 1 project</)
+})
+
+test('the lessons section states evidence as a count and shows the sharing choice only to scope approvers', () => {
+  const draft = { id: 'draft-1', projectId: 'intake-a', state: 'pending_review', content, createdAt: '2026-11-30T00:00:00Z', episodes: [] }
+  const proven = renderLessons({ lessons: { sharing: { enabled: true }, canPublish: false, drafts: [], published: [] }, companyLessons: [{ ...lesson, confidence: 'proven', projectCount: 2, fromYourProjects: [] }, { ...lesson, id: 'disputed', confidence: 'contested', projectCount: 3, fromYourProjects: [] }] })
+  assert.match(proven, /<span class="badge ">Reported by 2 projects<\/span>/)
+  assert.doesNotMatch(proven, /Proven|Provisional/)
+  assert.match(proven, /badge warn">Contested<\/span> <span class="muted">Reported by 3 projects/)
+
+  // Sharing off: a lead may still reject a leftover draft, but nothing can be published.
+  const off = renderLessons({ lessons: { sharing: { enabled: false }, canSetSharing: false, canPublish: true, drafts: [draft], published: [] } })
+  assert.match(off, /Sharing off/)
+  assert.match(off, /A scope approver can turn sharing on/)
+  assert.doesNotMatch(off, /data-lesson-decide="publish"|data-lesson-edit|data-lesson-sharing/)
+  assert.match(off, /data-lesson-decide="reject"/)
+  assert.match(renderLessons({ lessons: { canSetSharing: true, canPublish: false, drafts: [], published: [] } }), /data-lesson-sharing="on"/)
+  const on = renderLessons({ lessons: { sharing: { enabled: true, setBy: 'member:owner@example.test', setAt: '2026-12-01T00:00:00Z' }, canSetSharing: true, canPublish: false, drafts: [], published: [] } })
+  assert.match(on, /Turned on by owner@example\.test/)
+  assert.match(on, /data-lesson-sharing="off"/)
 })

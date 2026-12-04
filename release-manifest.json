@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
   "version": "0.1.0",
-  "sourceRevision": "a338b8b0a6bf8af20da25e452ec70c7c7eb49736",
+  "sourceRevision": "b4c7ff73235573d188c15be48b1a19edcec00f8f",
   "sourceSnapshot": "working-tree bytes identified by hashes; no Git history included",
-  "buildId": "f3affb434b31301382647a8eaf585a5c2649e4d88dbf010d0da8756fed15b521",
+  "buildId": "c262864e20dc39e46f4509749d5359e096b60928d3dd9017940f747657e9399f",
   "files": [
     {
       "path": ".dockerignore",
@@ -91,8 +91,8 @@
     },
     {
       "path": "apps/member-portal/clients.mjs",
-      "sha256": "03ef069a7dfeb2fc8cbf41a9db981201f01b506428f90e34a890104521888729",
-      "bytes": 15770,
+      "sha256": "334b9414985bb4a0d741e2a945553fb7112795429d1605303879a5882557b600",
+      "bytes": 15793,
       "mode": 420
     },
     {
@@ -115,8 +115,8 @@
     },
     {
       "path": "apps/member-portal/public/app.js",
-      "sha256": "f95b6fdd868b42d3ad9534274834f3fc75955eded09c6d3b739881b91475cb15",
-      "bytes": 82322,
+      "sha256": "04b0e5cd0223b1d4c382d45fc4357cfbb6d76a334bf3626b0f62b942d0c06754",
+      "bytes": 83509,
       "mode": 420
     },
     {
@@ -145,8 +145,8 @@
     },
     {
       "path": "apps/member-portal/public/knowledge.js",
-      "sha256": "99fbaf1c841481346aca8b7ec09deeafc0bcb095ca31c9d4b9ed487e726fa2cc",
-      "bytes": 20465,
+      "sha256": "266e662f1b31b7a3a5d39fab6ec5888f6870742b616f060c43bbba7c365a8112",
+      "bytes": 21580,
       "mode": 420
     },
     {
@@ -163,8 +163,8 @@
     },
     {
       "path": "apps/member-portal/public/styles.css",
-      "sha256": "a9a19e46f0e7959072d3b685ae3ca32531737c8dde36cb680a1afcb7319f0ccc",
-      "bytes": 60127,
+      "sha256": "f257eea053a8e380cd01ab28f1ba4e34197fd2b3bc92cc50de61099cb0f22ebe",
+      "bytes": 60397,
       "mode": 420
     },
     {
@@ -181,8 +181,8 @@
     },
     {
       "path": "apps/member-portal/server.mjs",
-      "sha256": "222004d4a831409fee0102042384c4e237485b421c50b740411ec326fb600a68",
-      "bytes": 53947,
+      "sha256": "266be54cfd08c27a89db6bccad02c03775d5318b5e906abc0a218d29052c7f8a",
+      "bytes": 54493,
       "mode": 420
     },
     {
@@ -211,8 +211,8 @@
     },
     {
       "path": "apps/member-portal/test/company-lessons.test.mjs",
-      "sha256": "e0961f79fd3db9625a62866f0cf06f48279012e16cc202bec4483856c50b5e13",
-      "bytes": 7909,
+      "sha256": "56d87b6098e77617c4fec0e0120db4715b889f0a3484e23cc64295eae25f4132",
+      "bytes": 10469,
       "mode": 420
     },
     {
@@ -907,8 +907,8 @@
     },
     {
       "path": "docs/STATUS.md",
-      "sha256": "e6c3c0c80d18577284f899941130da23c9f0e1efe76f8279714ade92cf8d5d0d",
-      "bytes": 10315,
+      "sha256": "cc12e4d430e28031ca5fa756ba477df02f60bb88171806f25e9982145cf8a489",
+      "bytes": 10610,
       "mode": 420
     },
     {
@@ -1537,8 +1537,8 @@
     },
     {
       "path": "packages/delivery/src/lifecycle.ts",
-      "sha256": "3a81a334a25c59048e7d830ebbb038d5ab216021d347385110a19e66c32433c8",
-      "bytes": 17905,
+      "sha256": "2bf9219fbd8857dc4d514cdafec694606d287076a04883ec0400e5773d927516",
+      "bytes": 18279,
       "mode": 420
     },
     {
@@ -2809,8 +2809,8 @@
     },
     {
       "path": "services/coordinator/src/lessons.ts",
-      "sha256": "a25e6d79ceb12a4a2c2104e1d3e4463aba3b05e25d4f258c188deb5e5ce7112b",
-      "bytes": 27408,
+      "sha256": "85dd294e55ec8b84516a99289d80a8aa44f659cd5d5c243d8dac2b472b3dacd5",
+      "bytes": 29772,
       "mode": 420
     },
     {
@@ -2887,8 +2887,8 @@
     },
     {
       "path": "services/coordinator/src/service.ts",
-      "sha256": "94ecb31633abc4055759c32dc08a91f2d76c80b45fa4fadcddc21b69962b5b73",
-      "bytes": 29168,
+      "sha256": "c0082a9cc8ace93656b6c1f766b748e4af1c4aaecc581c1079f8ae31b5fc5e82",
+      "bytes": 29540,
       "mode": 420
     },
     {
@@ -2965,8 +2965,8 @@
     },
     {
       "path": "services/coordinator/test/company-lessons.test.ts",
-      "sha256": "c1dc6437accb413fae089ba56c4f87fea9218f9d973a82bab8d9549629a50b80",
-      "bytes": 15384,
+      "sha256": "2ed3b820f9e1e8dd0fb7a66114ccfc4614345194bbdab05b7a35cf12aeb91b5b",
+      "bytes": 18708,
       "mode": 420
     },
     {

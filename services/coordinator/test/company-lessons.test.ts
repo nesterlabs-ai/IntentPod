@@ -24,7 +24,7 @@ const pdfLesson = {
   tradeoffs: ['Two extraction paths to maintain.']
 }
 
-async function scenario() {
+async function scenario({ share = true } = {}) {
   const store = new InMemoryWorkflowStore(), tasks = new Map<string, BoardTask>()
   const members = new Map([[A.id, new Set(['owner', 'reviewer', leadA, memberA, customer])], [B.id, new Set(['owner', 'reviewer', leadB, onlyB])]])
   const board: BoardAdapter = {
@@ -45,6 +45,7 @@ async function scenario() {
     execution: { submit: async assignment => ({ assignmentId: assignment.id, externalTaskId: 'remote', state: 'queued' }), find: async () => null, status: async ({ assignmentId, externalTaskId }) => ({ assignmentId, externalTaskId, state: 'running' }), answer: async () => {}, control: async () => ({ state: 'cancelled' }) },
     communication: { send: async message => ({ id: message.id, channelId: message.channelId, externalMessageId: message.id }) } })
   await c.registerProject(A); await c.registerProject(B)
+  if (share) for (const project of [A, B]) await c.lessons.setSharing(project.id, { actorId: 'owner', enabled: true })
   const deliver = async (project: ProjectBinding, title: string, revision: string, reported?: DecisionNote[]) => {
     const work = await c.propose({ eventId: `${project.id}:${title}`, projectId: project.id, scope: scope(title) }); await c.process()
     const assignment = await c.approve(work.id, { actorId: 'owner', scopeHash: work.currentScopeHash }); await c.process()
@@ -132,6 +133,41 @@ describe('company lessons from delivery changes', () => {
     const episodes = Object.values((await f.store.read()).lifecycle!.changeEpisodes!)
     expect(episodes).toEqual([expect.objectContaining({ kind: 'delivery_decisions', drafting: { status: 'failed', attempts: 3, lastError: 'model_unavailable' } })])
     expect((await f.c.lessons.forProject(A.id, leadA)).drafts).toEqual([])
+  })
+
+  it('shares nothing until a scope approver allows it, and turning sharing off withdraws what the project contributed', async () => {
+    const f = await scenario({ share: false })
+    const second = { ...pdfLesson, slug: 'scanned-page-detection', title: 'Detecting scanned pages', lesson: 'Detect scanned pages before choosing an extractor.', outcome: 'Only scanned pages needed OCR.', options: [], tradeoffs: [] }
+    f.replies.push(record => record.includes('Tesseract') ? { lessons: [pdfLesson, second] } : undefined)
+    await f.deliver(A, 'Import supplier invoices', 'c'.repeat(40), decisions)
+    await f.c.process()
+
+    // Off by default: the change is recorded inside the project, but the model never drafts from it.
+    expect(f.seen).toEqual([])
+    expect(await f.c.lessons.forProject(A.id, 'owner')).toMatchObject({ sharing: { enabled: false }, canSetSharing: true, drafts: [] })
+    expect(Object.values((await f.store.read()).lifecycle!.changeEpisodes!)).toEqual([expect.objectContaining({ drafting: { status: 'pending', attempts: 0 } })])
+
+    // Only a scope approver decides; a release lead, a member and a customer cannot.
+    for (const actorId of [leadA, memberA, customer]) await expect(f.c.lessons.setSharing(A.id, { actorId, enabled: true })).rejects.toMatchObject({ status: 403 })
+    await expect(f.c.lessons.setSharing(A.id, { actorId: 'owner', enabled: 'yes' as never })).rejects.toMatchObject({ code: 'invalid_sharing' })
+    expect(await f.c.lessons.setSharing(A.id, { actorId: 'owner', enabled: true })).toMatchObject({ sharing: { enabled: true, setBy: 'owner' }, withdrawn: 0 })
+
+    // Turned on, the waiting change is drafted, and a lead publishes one lesson.
+    await f.c.process()
+    const view = await f.c.lessons.forProject(A.id, leadA)
+    expect(view).toMatchObject({ sharing: { enabled: true }, canSetSharing: false, canPublish: true })
+    const [first, other] = [pdfLesson.slug, second.slug].map(slug => view.drafts.find(draft => draft.content.slug === slug)!)
+    await f.c.lessons.decide(first!.id, { actorId: leadA, action: 'publish' })
+    expect((await f.c.lessons.list({ actorId: onlyB, projectIds: [B.id] })).lessons.map(item => item.id)).toEqual([pdfLesson.slug])
+
+    // Turned off: the published lesson is withdrawn, and the other draft can no longer be published, only rejected.
+    expect(await f.c.lessons.setSharing(A.id, { actorId: 'owner', enabled: false })).toMatchObject({ sharing: { enabled: false, setBy: 'owner' }, withdrawn: 1 })
+    expect((await f.c.lessons.list({ actorId: onlyB, projectIds: [B.id] })).lessons).toEqual([])
+    await expect(f.c.lessons.decide(other!.id, { actorId: leadA, action: 'publish' })).rejects.toMatchObject({ code: 'lesson_sharing_off', status: 409 })
+    expect(await f.c.lessons.decide(other!.id, { actorId: leadA, action: 'reject' })).toMatchObject({ state: 'rejected' })
+    expect((await f.c.lessons.forProject(A.id, leadA)).drafts.find(draft => draft.id === first!.id)).toMatchObject({ state: 'withdrawn' })
+    // Repeating the same choice changes nothing.
+    expect(await f.c.lessons.setSharing(A.id, { actorId: 'owner', enabled: false })).toMatchObject({ withdrawn: 0 })
   })
 
   it('rejects malformed reported decisions at the result boundary', async () => {

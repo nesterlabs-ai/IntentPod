@@ -260,7 +260,7 @@ export async function startMemberServer(options={}){
         }
         // Company lessons: a lead decides a draft from their project; any internal member reads published lessons.
         const lessonDecision=/^\/api\/member\/lesson-drafts\/([^/]+)$/.exec(path),lessonWithdraw=/^\/api\/member\/company-lessons\/([^/]+)\/withdraw$/.exec(path)
-        if(lessonDecision||lessonWithdraw||path==='/api/member/company-lessons'){
+        if(lessonDecision||lessonWithdraw||path==='/api/member/company-lessons'||path==='/api/member/lesson-sharing'){
           if(currentConfig.NESTERAI_CAPABILITIES!==undefined&&!enabled.includes('development'))throw new MemberError('capability_disabled','Enable development in setup before using company lessons.',403)
           const actorId=`member:${member.email}`
           if(path==='/api/member/company-lessons'){
@@ -272,6 +272,11 @@ export async function startMemberServer(options={}){
             json(response,200,{lessons:(Array.isArray(result.lessons)?result.lessons:[]).map(lesson=>({...lesson,fromYourProjects:(lesson.fromYourProjects??[]).filter(item=>current.has(item.projectId))}))});return
           }
           const project=await clients.requireProject(member,body.projectId)
+          if(path==='/api/member/lesson-sharing'){
+            if(typeof body.enabled!=='boolean')throw new MemberError('invalid_input','Choose whether this project shares lessons.')
+            // A scope approver decides whether the project may share at all; the coordinator checks the role.
+            json(response,200,await clients.coordinator(`/v1/projects/${encodeURIComponent(project.id)}/lesson-sharing`,{actorId,enabled:body.enabled},{authorize:()=>authorizeSession(identity)}));return
+          }
           if(lessonDecision){
             if(!['publish','reject'].includes(body.action))throw new MemberError('invalid_action','Choose publish or reject.')
             // The coordinator authorizes against the draft's own project: only that project's lead can decide it.

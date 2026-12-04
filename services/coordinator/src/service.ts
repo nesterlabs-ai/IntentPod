@@ -164,6 +164,8 @@ export function createCoordinatorService(config: CoordinatorServiceConfig): Serv
       // Company lessons: drafted from delivery changes, published by a project lead, readable by internal members.
       const projectLessons = /^\/v1\/projects\/([^/]+)\/lessons$/.exec(url.pathname)
       if (request.method === 'GET' && projectLessons) { send(response, 200, await coordinator.lessons.forProject(decodeURIComponent(projectLessons[1]), url.searchParams.get('actorId') ?? '')); return }
+      const lessonSharing = /^\/v1\/projects\/([^/]+)\/lesson-sharing$/.exec(url.pathname)
+      if (request.method === 'POST' && lessonSharing) { const body = await readBody(request, config.maxBodyBytes ?? 512000); send(response, 200, await coordinator.lessons.setSharing(decodeURIComponent(lessonSharing[1]), { actorId: body.actorId, enabled: body.enabled })); return }
       const lessonDecision = /^\/v1\/lesson-drafts\/([^/]+)\/decision$/.exec(url.pathname)
       if (request.method === 'POST' && lessonDecision) { const body = await readBody(request, config.maxBodyBytes ?? 512000); send(response, 200, await coordinator.lessons.decide(decodeURIComponent(lessonDecision[1]), { actorId: body.actorId, action: body.action, content: body.content })); return }
       if (request.method === 'POST' && url.pathname === '/v1/company-lessons') { const body = await readBody(request, config.maxBodyBytes ?? 512000); send(response, 200, await coordinator.lessons.list({ actorId: body.actorId, projectIds: body.projectIds })); return }

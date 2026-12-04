@@ -153,6 +153,8 @@ function publicLesson(lesson: CompanyLesson) {
   const { id, slug, title, lesson: text, domain, outcome, options, tradeoffs, confidence, status, supersededBy, replaces, projectCount, firstLearned, updatedAt } = lesson
   return { id, slug, title, lesson: text, domain, outcome, options, tradeoffs, confidence, status, ...(supersededBy ? { supersededBy } : {}), ...(replaces ? { replaces } : {}), projectCount, firstLearned, updatedAt }
 }
+/** A project shares lessons only after a scope approver turned sharing on. */
+const sharing = (life: LifecycleState | undefined, projectId: string) => own(life?.lessonSharing, projectId)?.enabled === true
 const denied = (error: unknown) => error instanceof DeliveryError && (error.status === 403 || error.status === 404)
 
 export class CompanyLessons {
@@ -183,12 +185,15 @@ export class CompanyLessons {
     })
   }
 
-  /** Drafts lessons from pending episodes with the configured model. Without one, episodes wait. */
+  /**
+   * Drafts lessons from pending episodes with the configured model. Without one, episodes wait.
+   * So do episodes of a project that does not share lessons: they are drafted if sharing is turned on later.
+   */
   async draft(limit = 5): Promise<number> {
     const compiler = this.deps.compiler
     if (!compiler?.completeJson) return 0
     const snapshot = await this.deps.store.read()
-    const pending = Object.values(snapshot.lifecycle?.changeEpisodes ?? {}).filter((item) => item.drafting.status === 'pending').sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.id.localeCompare(b.id)).slice(0, limit)
+    const pending = Object.values(snapshot.lifecycle?.changeEpisodes ?? {}).filter((item) => item.drafting.status === 'pending' && sharing(snapshot.lifecycle, item.projectId)).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.id.localeCompare(b.id)).slice(0, limit)
     let drafted = 0
     for (const episode of pending) {
       const binding = own(snapshot.projects, episode.projectId)
@@ -228,6 +233,7 @@ export class CompanyLessons {
   async forProject(projectId: string, actorId: string) {
     requiredText(actorId, 'actorId', 300)
     const binding = await this.internal(projectId, actorId, 'read'), state = await this.deps.store.read(), life = state.lifecycle ?? emptyLifecycle()
+    const shared = own(life.lessonSharing, projectId)
     const canPublish = binding.releaseApproverIds.includes(actorId)
     const drafts = Object.values(life.lessonDrafts ?? {}).filter((item) => item.projectId === projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 100)
       .map((draft) => ({ ...draft, episodes: draft.episodeIds.map((id) => own(life.changeEpisodes, id)).filter((item): item is ChangeEpisode => !!item)
@@ -236,7 +242,7 @@ export class CompanyLessons {
       const lesson = own(life.companyLessons, id), mine = own(contributions, projectId)
       return lesson && mine && lesson.status !== 'withdrawn' ? [{ ...publicLesson(lesson), contribution: mine }] : []
     })
-    return { projectId, canPublish, drafts, published }
+    return { projectId, sharing: shared ?? { enabled: false }, canSetSharing: binding.approverIds.includes(actorId), canPublish, drafts, published }
   }
 
   /**
@@ -263,6 +269,7 @@ export class CompanyLessons {
       }
       const now = this.deps.now()
       if (input.action === 'reject') { Object.assign(draft, { state: 'rejected', decidedBy: input.actorId, decidedAt: now }); return draft }
+      if (!sharing(life, draft.projectId)) throw new DeliveryError('lesson_sharing_off', 'This project does not share lessons with the company. A scope approver can turn sharing on.', 409)
       const texts = draft.episodeIds.map((id) => own(life.changeEpisodes, id)?.text).filter((text): text is string => !!text)
       if (!texts.length) throw new DeliveryError('lesson_evidence_missing', 'The project records this lesson came from are no longer available.', 409)
       const refusal = lessonRefusal(content, identifying(binding, texts), texts)
@@ -323,15 +330,42 @@ export class CompanyLessons {
     requiredText(lessonId, 'lessonId', 200); requiredText(input?.projectId, 'projectId', 200)
     await this.internal(input.projectId, input.actorId, 'release')
     return this.deps.store.transaction((tx) => {
-      const life = tx.state.lifecycle ??= emptyLifecycle(), lesson = own(life.companyLessons, lessonId), contributions = own(life.lessonProvenance, lessonId)
-      if (!lesson || !contributions || !own(contributions, input.projectId)) throw new DeliveryError('lesson_not_contributed', 'This project does not support that lesson.', 404)
+      const life = tx.state.lifecycle ??= emptyLifecycle()
+      if (!own(life.companyLessons, lessonId) || !own(own(life.lessonProvenance, lessonId), input.projectId)) throw new DeliveryError('lesson_not_contributed', 'This project does not support that lesson.', 404)
+      return publicLesson(this.withdrawContribution(life, lessonId, input.projectId, input.actorId, this.deps.now()))
+    })
+  }
+
+  private withdrawContribution(life: LifecycleState, lessonId: string, projectId: string, actorId: string, now: string): CompanyLesson {
+    const lesson = own(life.companyLessons, lessonId)!, contributions = own(life.lessonProvenance, lessonId)!
+    for (const draftId of contributions[projectId]!.draftIds) { const draft = own(life.lessonDrafts, draftId); if (draft) Object.assign(draft, { state: 'withdrawn', decidedBy: actorId, decidedAt: now }) }
+    delete contributions[projectId]
+    lesson.projectCount = Object.keys(contributions).length; lesson.updatedAt = now
+    if (!lesson.projectCount) lesson.status = 'withdrawn'
+    else if (lesson.projectCount === 1 && lesson.confidence === 'proven') lesson.confidence = 'provisional'
+    return lesson
+  }
+
+  /**
+   * A scope approver decides whether the project may share lessons at all: client
+   * terms can forbid reusing what was learned. Turning sharing off withdraws every
+   * lesson the project supports and stops drafting; its records stay in the project.
+   */
+  async setSharing(projectId: string, input: { actorId: string; enabled: boolean }) {
+    requiredText(input?.actorId, 'actorId', 300)
+    if (typeof input.enabled !== 'boolean') throw new DeliveryError('invalid_sharing', 'enabled must be true or false.', 400)
+    await this.internal(projectId, input.actorId, 'approve')
+    return this.deps.store.transaction((tx) => {
+      const life = tx.state.lifecycle ??= emptyLifecycle(), settings = life.lessonSharing ??= {}, current = own(settings, projectId)
+      if ((current?.enabled ?? false) === input.enabled) return { projectId, sharing: current ?? { enabled: false }, withdrawn: 0 }
       const now = this.deps.now()
-      for (const draftId of contributions[input.projectId]!.draftIds) { const draft = own(life.lessonDrafts, draftId); if (draft) Object.assign(draft, { state: 'withdrawn', decidedBy: input.actorId, decidedAt: now }) }
-      delete contributions[input.projectId]
-      lesson.projectCount = Object.keys(contributions).length; lesson.updatedAt = now
-      if (!lesson.projectCount) lesson.status = 'withdrawn'
-      else if (lesson.projectCount === 1 && lesson.confidence === 'proven') lesson.confidence = 'provisional'
-      return publicLesson(lesson)
+      let withdrawn = 0
+      if (!input.enabled) {
+        for (const [lessonId, contributions] of Object.entries(life.lessonProvenance ?? {}))
+          if (own(contributions, projectId) && own(life.companyLessons, lessonId)) { this.withdrawContribution(life, lessonId, projectId, input.actorId, now); withdrawn++ }
+      }
+      settings[projectId] = { enabled: input.enabled, setBy: input.actorId, setAt: now }
+      return { projectId, sharing: settings[projectId]!, withdrawn }
     })
   }
 
