@@ -34,7 +34,7 @@ export interface SpineAnswerer {
 }
 
 /** Sections of a spine learning that state the concept. Anything else, such as who reported it, is not served. */
-const PUBLIC_SECTIONS = new Set(['what happened'])
+const PUBLIC_SECTIONS = new Set(['what happened', 'options considered', 'trade-offs'])
 
 /**
  * The part of a learning everyone may read: the lesson, its confidence note and

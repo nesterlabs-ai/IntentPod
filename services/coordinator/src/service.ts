@@ -161,6 +161,14 @@ export function createCoordinatorService(config: CoordinatorServiceConfig): Serv
         send(response, 200, result); return
       }
       if(!development)throw new DeliveryError('capability_disabled','Development is disabled for this installation.',403)
+      // Company lessons: drafted from delivery changes, published by a project lead, readable by internal members.
+      const projectLessons = /^\/v1\/projects\/([^/]+)\/lessons$/.exec(url.pathname)
+      if (request.method === 'GET' && projectLessons) { send(response, 200, await coordinator.lessons.forProject(decodeURIComponent(projectLessons[1]), url.searchParams.get('actorId') ?? '')); return }
+      const lessonDecision = /^\/v1\/lesson-drafts\/([^/]+)\/decision$/.exec(url.pathname)
+      if (request.method === 'POST' && lessonDecision) { const body = await readBody(request, config.maxBodyBytes ?? 512000); send(response, 200, await coordinator.lessons.decide(decodeURIComponent(lessonDecision[1]), { actorId: body.actorId, action: body.action, content: body.content })); return }
+      if (request.method === 'POST' && url.pathname === '/v1/company-lessons') { const body = await readBody(request, config.maxBodyBytes ?? 512000); send(response, 200, await coordinator.lessons.list({ actorId: body.actorId, projectIds: body.projectIds })); return }
+      const lessonWithdraw = /^\/v1\/company-lessons\/([^/]+)\/withdraw$/.exec(url.pathname)
+      if (request.method === 'POST' && lessonWithdraw) { const body = await readBody(request, config.maxBodyBytes ?? 512000); send(response, 200, await coordinator.lessons.withdraw(decodeURIComponent(lessonWithdraw[1]), { actorId: body.actorId, projectId: body.projectId })); return }
       if (request.method === 'GET') {
         const workspace=/^\/v1\/projects\/([^/]+)\/workspace$/.exec(url.pathname)
         if(workspace){send(response,200,await coordinator.workspace.view(decodeURIComponent(workspace[1]),url.searchParams.get('actorId')??''));return}

@@ -100,14 +100,23 @@ function distinctive(value: string): string[] {
  * present in the source, or the model has generalised beyond what anyone wrote.
  */
 function outcomeGrounded(outcome: string, cell: WikiCell): { grounded: boolean; source?: string } {
+  const index = groundedIn(outcome, cell.articles.map((article) => `${article.title} ${article.body}`))
+  return index === undefined ? { grounded: false } : { grounded: true, source: cell.articles[index]!.path }
+}
+
+/**
+ * Which of the texts records what an outcome claims, if any: at least half of
+ * its distinctive words, and never fewer than two, must appear in one text.
+ * Shared with delivery lessons, whose texts are a project's own change records.
+ */
+export function groundedIn(outcome: string, texts: readonly string[]): number | undefined {
   const wanted = distinctive(outcome)
-  if (wanted.length < 2) return { grounded: false }
-  for (const article of cell.articles) {
-    const present = new Set(distinctive(`${article.title} ${article.body}`))
-    const matched = wanted.filter((token) => present.has(token)).length
-    if (matched >= Math.max(2, Math.ceil(wanted.length * 0.5))) return { grounded: true, source: article.path }
-  }
-  return { grounded: false }
+  if (wanted.length < 2) return undefined
+  const index = texts.findIndex((text) => {
+    const present = new Set(distinctive(text))
+    return wanted.filter((token) => present.has(token)).length >= Math.max(2, Math.ceil(wanted.length * 0.5))
+  })
+  return index < 0 ? undefined : index
 }
 
 /** Where a cell records the lessons it contributed to the spine. */

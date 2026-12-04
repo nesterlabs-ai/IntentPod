@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
   "version": "0.1.0",
-  "sourceRevision": "5070179d3e402020ef568802e5037779f0208eea",
+  "sourceRevision": "a338b8b0a6bf8af20da25e452ec70c7c7eb49736",
   "sourceSnapshot": "working-tree bytes identified by hashes; no Git history included",
-  "buildId": "1420428843b39de962bde2f257cef92985f461ab495bb373c9c221c2f84ed3be",
+  "buildId": "f3affb434b31301382647a8eaf585a5c2649e4d88dbf010d0da8756fed15b521",
   "files": [
     {
       "path": ".dockerignore",
@@ -91,8 +91,8 @@
     },
     {
       "path": "apps/member-portal/clients.mjs",
-      "sha256": "f13901565d8f49ff592acb5f199dc5b2f61e972073a1a30631f43ca5a45f053c",
-      "bytes": 15322,
+      "sha256": "03ef069a7dfeb2fc8cbf41a9db981201f01b506428f90e34a890104521888729",
+      "bytes": 15770,
       "mode": 420
     },
     {
@@ -115,8 +115,8 @@
     },
     {
       "path": "apps/member-portal/public/app.js",
-      "sha256": "f06bb8b7d1cff0ad7624d8353c0d5e88d16523a3e2a9cbaf36e51a2dc1955758",
-      "bytes": 79336,
+      "sha256": "f95b6fdd868b42d3ad9534274834f3fc75955eded09c6d3b739881b91475cb15",
+      "bytes": 82322,
       "mode": 420
     },
     {
@@ -145,8 +145,8 @@
     },
     {
       "path": "apps/member-portal/public/knowledge.js",
-      "sha256": "fa8ab976723cf4532ec37b94355ac3258db1adf45fb24cbdfee3534437343051",
-      "bytes": 14328,
+      "sha256": "99fbaf1c841481346aca8b7ec09deeafc0bcb095ca31c9d4b9ed487e726fa2cc",
+      "bytes": 20465,
       "mode": 420
     },
     {
@@ -163,8 +163,8 @@
     },
     {
       "path": "apps/member-portal/public/styles.css",
-      "sha256": "1c8e72fbc9ed86432197f951a55439e22f24960d373c97938dcdf08bee4a46a1",
-      "bytes": 59153,
+      "sha256": "a9a19e46f0e7959072d3b685ae3ca32531737c8dde36cb680a1afcb7319f0ccc",
+      "bytes": 60127,
       "mode": 420
     },
     {
@@ -181,8 +181,8 @@
     },
     {
       "path": "apps/member-portal/server.mjs",
-      "sha256": "bf0bc4cf0f43bc0233ca2151b205dcb37e300a6ae8dfd1ea78c83fdaeda39adf",
-      "bytes": 50711,
+      "sha256": "222004d4a831409fee0102042384c4e237485b421c50b740411ec326fb600a68",
+      "bytes": 53947,
       "mode": 420
     },
     {
@@ -207,6 +207,12 @@
       "path": "apps/member-portal/test/chat.test.mjs",
       "sha256": "9efa64b676e88e85fc6c1e11401964f707d92332c8f22d761f43c4b96d2ae9e3",
       "bytes": 8972,
+      "mode": 420
+    },
+    {
+      "path": "apps/member-portal/test/company-lessons.test.mjs",
+      "sha256": "e0961f79fd3db9625a62866f0cf06f48279012e16cc202bec4483856c50b5e13",
+      "bytes": 7909,
       "mode": 420
     },
     {
@@ -901,8 +907,8 @@
     },
     {
       "path": "docs/STATUS.md",
-      "sha256": "41aee72e51bc8d155e88d8634e7a0a1e3ea2dd4173aae42abec9e6097bb78f95",
-      "bytes": 9268,
+      "sha256": "e6c3c0c80d18577284f899941130da23c9f0e1efe76f8279714ade92cf8d5d0d",
+      "bytes": 10315,
       "mode": 420
     },
     {
@@ -961,14 +967,14 @@
     },
     {
       "path": "integrations/hermes/README.md",
-      "sha256": "a3900b1e1653ee1335b22049dd32004b058afe65a128acaf291424b38cc50bf0",
-      "bytes": 7170,
+      "sha256": "c758804b67d36caedb00d3f77ef1d2def81c238cfa89eeefcccc1047c0b142a8",
+      "bytes": 7526,
       "mode": 420
     },
     {
       "path": "integrations/hermes/bridge.py",
-      "sha256": "925b41912f721b4538bfcceb3fabc0f45278e453059824b6bbc7177ae1685233",
-      "bytes": 64396,
+      "sha256": "d51610b79928f57a5452f3cd69b992c9294ec69f4bceb907f681f1232fdd029a",
+      "bytes": 65524,
       "mode": 420
     },
     {
@@ -1003,8 +1009,8 @@
     },
     {
       "path": "integrations/hermes/isolated_worker.py",
-      "sha256": "8ef699994636daf997ae226bc2186b0a070c9e4b57fe447cd809800073ba3dea",
-      "bytes": 3149,
+      "sha256": "cddb9283edcc646badca8bdff7d8d2f4ead8c9b207c20b66c23b290905282457",
+      "bytes": 3168,
       "mode": 420
     },
     {
@@ -1027,8 +1033,8 @@
     },
     {
       "path": "integrations/hermes/setup.py",
-      "sha256": "1a1788cd06cecdbf1cc909480bdd86622c2d1c807db1f36db2b5443d223deb68",
-      "bytes": 7550,
+      "sha256": "00f685cd0dbbc1cce98718a07575c65b6229e62b9246120b5b8b6ea8a957dce0",
+      "bytes": 8504,
       "mode": 420
     },
     {
@@ -1039,8 +1045,8 @@
     },
     {
       "path": "integrations/hermes/templates/DELIVERY-SKILL.md",
-      "sha256": "92fc3350a3317d2a5ecf3578a336288d963ab9a83d6d4d7785776dc5fed0fcf5",
-      "bytes": 4147,
+      "sha256": "460d2e4d89daa61fdeda765fa1dc76b1537d07bcd56c72ce924d43c8616f7fb7",
+      "bytes": 4646,
       "mode": 420
     },
     {
@@ -1069,8 +1075,8 @@
     },
     {
       "path": "integrations/hermes/tests/test_bridge.py",
-      "sha256": "2afb50bc4634db8e7b95d7b9d432149f783922913105698bb5c3cfe2fdd2f66e",
-      "bytes": 27532,
+      "sha256": "acbab03bf2558f79e4643be3679df5f039e7dd9808e6f537d83feb1434d4be92",
+      "bytes": 28788,
       "mode": 420
     },
     {
@@ -1095,6 +1101,12 @@
       "path": "integrations/hermes/tests/test_model_proxy.py",
       "sha256": "b96aa21eddc64753d80491dc84b19fefe1a16ad187bd3c977f6c4916ff9bda25",
       "bytes": 5722,
+      "mode": 420
+    },
+    {
+      "path": "integrations/hermes/tests/test_skill_install.py",
+      "sha256": "0633892fdb6aeeeb376a7610b84825ceda7fefee45fee1e476599b7c0d0fa192",
+      "bytes": 1758,
       "mode": 420
     },
     {
@@ -1519,14 +1531,14 @@
     },
     {
       "path": "packages/delivery/src/index.ts",
-      "sha256": "5ac9fc8d9629dad36efbc835735e2bb76c9c1682ec28f77b3f702a4a8a17c5eb",
-      "bytes": 24763,
+      "sha256": "fc847f9666380f6aad6fc8a5a68431ae99e4eb1e61264e8aa7afdba795e12592",
+      "bytes": 26289,
       "mode": 420
     },
     {
       "path": "packages/delivery/src/lifecycle.ts",
-      "sha256": "d001eb2741381da637ccd7bd022506140725b987b112259fe68b3a97854e8e34",
-      "bytes": 15353,
+      "sha256": "3a81a334a25c59048e7d830ebbb038d5ab216021d347385110a19e66c32433c8",
+      "bytes": 17905,
       "mode": 420
     },
     {
@@ -1969,8 +1981,8 @@
     },
     {
       "path": "packages/wiki/src/deidentify.ts",
-      "sha256": "c7b7c2f2384044c175b4cb7e84b76f789f5b48228fc0c23ebc2796a77d40a351",
-      "bytes": 6212,
+      "sha256": "f78eee2b6c026c538c0b4a7db6f59e414b416e1651b7708915c9ac42b7108fb9",
+      "bytes": 7580,
       "mode": 420
     },
     {
@@ -1981,8 +1993,8 @@
     },
     {
       "path": "packages/wiki/src/index.ts",
-      "sha256": "1ac6114d96d3b935414a0048ff43e7fc317fd9a86db11a242a46793225193c27",
-      "bytes": 1480,
+      "sha256": "6acfaa4103fe89d89637a43a32afd5f7b43fbeb67a45845f4956c63170a25a07",
+      "bytes": 1709,
       "mode": 420
     },
     {
@@ -1993,8 +2005,14 @@
     },
     {
       "path": "packages/wiki/src/learning-derivation.ts",
-      "sha256": "96a4605aa6b11d1687229014f17249b93204ca58a3ee5edca9c0a058b79959a8",
-      "bytes": 9651,
+      "sha256": "b26e9a7b79e84f51d09bbda05b7e59e77aa5b94f2ee224c096d79b60d8fe7f4b",
+      "bytes": 10103,
+      "mode": 420
+    },
+    {
+      "path": "packages/wiki/src/learning-reconciler.ts",
+      "sha256": "b2788eeca729a49f876ff84a35ede61023495ac83a6ca49bd5c3e561915e4b91",
+      "bytes": 7453,
       "mode": 420
     },
     {
@@ -2347,8 +2365,8 @@
     },
     {
       "path": "services/answering/src/learning-reconciler.ts",
-      "sha256": "e1b213105fc4a39d6597eae3bedcb3b2d2f49d260232034f8bbe6c1d28c526f2",
-      "bytes": 10538,
+      "sha256": "9bd4718813edd371da98001c73cfeefcfb6569e4e6015164eddd05bdb49c4ec2",
+      "bytes": 4275,
       "mode": 420
     },
     {
@@ -2425,8 +2443,8 @@
     },
     {
       "path": "services/answering/src/spine-answer.ts",
-      "sha256": "74010ea426f4cd9fc188b08d3da90b803029331bf4a9cc56c39ddb077ed2f773",
-      "bytes": 6664,
+      "sha256": "dbf892fd312b1eac93aafb50bbe70df5425890ee2f21aad44f13cc694bfbb9c8",
+      "bytes": 6700,
       "mode": 420
     },
     {
@@ -2773,8 +2791,8 @@
     },
     {
       "path": "services/coordinator/src/engine.ts",
-      "sha256": "c0e9e210bd740008ceecd67fe8d95b8a4550d2b317a930fda5f3c59afa05d2ac",
-      "bytes": 111777,
+      "sha256": "6698638fb41be86790421e7173557fe29a7b817bdeb3d37e3a22f3b4ed585b0d",
+      "bytes": 112320,
       "mode": 420
     },
     {
@@ -2790,9 +2808,15 @@
       "mode": 420
     },
     {
+      "path": "services/coordinator/src/lessons.ts",
+      "sha256": "a25e6d79ceb12a4a2c2104e1d3e4463aba3b05e25d4f258c188deb5e5ce7112b",
+      "bytes": 27408,
+      "mode": 420
+    },
+    {
       "path": "services/coordinator/src/lifecycle.ts",
-      "sha256": "a18ecc9c23dee7da8dcd9216504e4b332a8da47732f544311cfcc105d67e9960",
-      "bytes": 51444,
+      "sha256": "5c3e4b21d94da35bc75efd5d60cd5f09e19b772acad1e20e3c20c1101c38f9bc",
+      "bytes": 51686,
       "mode": 420
     },
     {
@@ -2863,8 +2887,8 @@
     },
     {
       "path": "services/coordinator/src/service.ts",
-      "sha256": "79bd75e2da2d59fa82185dde603ab19319e6266a26d31cb746bbeeefd27ffe3e",
-      "bytes": 27728,
+      "sha256": "94ecb31633abc4055759c32dc08a91f2d76c80b45fa4fadcddc21b69962b5b73",
+      "bytes": 29168,
       "mode": 420
     },
     {
@@ -2937,6 +2961,12 @@
       "path": "services/coordinator/test/anthropic-model.test.ts",
       "sha256": "bd63906d3df69fb24de9796880da83384fdba1018022066b9ac9de6d075f44ae",
       "bytes": 4063,
+      "mode": 420
+    },
+    {
+      "path": "services/coordinator/test/company-lessons.test.ts",
+      "sha256": "c1dc6437accb413fae089ba56c4f87fea9218f9d973a82bab8d9549629a50b80",
+      "bytes": 15384,
       "mode": 420
     },
     {

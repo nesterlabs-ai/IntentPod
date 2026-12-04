@@ -14,7 +14,7 @@ export { parseDeclarations, readCellDeclarations, type CellDeclaration } from '.
 export { writeClientArticles, clientSlug } from './client-articles.js'
 export { findIdentifyingLeaks, isDeidentified, type IdentifyingTerms, type LeakFinding } from './deidentify.js'
 export {
-  deriveLearnings, isLearningRecord,
+  deriveLearnings, groundedIn, isLearningRecord,
   type DerivationModel, type DerivationResult, type DerivedLearning, type LearningCandidateDraft
 } from './learning-derivation.js'
 export {
@@ -22,3 +22,7 @@ export {
   type ArticleKind, type MeetingKind
 } from './meeting-kinds.js'
 export * from './knowledge-graph.js'
+export {
+  applyReconciliations, reconcileLearnings,
+  type Learning, type LearningCandidate, type LearningConfidence, type LearningEvidence, type LearningOption, type Reconciliation
+} from './learning-reconciler.js'

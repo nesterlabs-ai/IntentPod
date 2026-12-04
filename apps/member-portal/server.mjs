@@ -140,6 +140,15 @@ export async function startMemberServer(options={}){
           if(path==='/api/member/first-use'){const current=normalizeConfig(await loadConfig()),projectId=url.searchParams.get('projectId');if(projectId)await clients.requireProject(member,projectId);const flow=createFirstUse({store,clients,authorize:()=>authorizeSession(identity),capabilities:capabilitiesFor(current),configurationFingerprint:firstUseFingerprint(current)}),runs=await flow.list(member),meetings=projectId?(await store.listMeetingOperations(member.id,projectId)).map(row=>({meetingId:row.result?.meetingId,createdAt:row.createdAt,state:row.state})):[];await authorizeSession(identity);json(response,200,{runs,meetings});return}
           if(path==='/api/member/session'){json(response,200,{csrfToken:session.csrfToken,expiresAt:session.expiresAt,member:publicMember(member)});return}
           if(path==='/api/member/state'){json(response,200,await stateFor(session));return}
+          const lessons=/^\/api\/member\/projects\/([^/]+)\/lessons$/.exec(path)
+          if(lessons){
+            const config=normalizeConfig(await loadConfig())
+            if(config.NESTERAI_CAPABILITIES!==undefined&&!capabilitiesFor(config).includes('development'))throw new MemberError('capability_disabled','Enable development in setup before reviewing company lessons.',403)
+            const project=await clients.requireProject(member,decodeURIComponent(lessons[1]))
+            const result=await clients.coordinator(`/v1/projects/${encodeURIComponent(project.id)}/lessons?actorId=${encodeURIComponent(`member:${member.email}`)}`,undefined,{authorize:()=>authorizeSession(identity)})
+            await clients.requireProject(member,project.id);await authorizeSession(identity)
+            json(response,200,result);return
+          }
           const sourceContext=/^\/api\/member\/projects\/([^/]+)\/sources\/([a-f0-9]{64})$/.exec(path)
           if(sourceContext){
             const project=await clients.requireProject(member,decodeURIComponent(sourceContext[1])),query=new URLSearchParams({actorId:`member:${member.email}`})
@@ -248,6 +257,27 @@ export async function startMemberServer(options={}){
           const fields={id:body.id,...(typeof body.action==='string'?{action:body.action}:{text:(()=>{if(typeof body.text!=='string'||!body.text.trim()||body.text.length>4000||body.text.includes('\0'))throw new MemberError('invalid_input','Write a message of up to 4000 characters.');return body.text.trim()})()})}
           const result=await clients.coordinator('/v1/portal-chat/turns',{memberId:member.id,...(project?{projectId:project.id}:{}),...fields},{authorize:()=>authorizeSession(identity),timeoutMs:120_000})
           await authorizeSession(identity);json(response,200,{entry:result.entry});return
+        }
+        // Company lessons: a lead decides a draft from their project; any internal member reads published lessons.
+        const lessonDecision=/^\/api\/member\/lesson-drafts\/([^/]+)$/.exec(path),lessonWithdraw=/^\/api\/member\/company-lessons\/([^/]+)\/withdraw$/.exec(path)
+        if(lessonDecision||lessonWithdraw||path==='/api/member/company-lessons'){
+          if(currentConfig.NESTERAI_CAPABILITIES!==undefined&&!enabled.includes('development'))throw new MemberError('capability_disabled','Enable development in setup before using company lessons.',403)
+          const actorId=`member:${member.email}`
+          if(path==='/api/member/company-lessons'){
+            const readable=await clients.allowedProjects(member)
+            if(!readable.length)throw new MemberError('project_access_denied','You do not currently have access to any project.',403)
+            const result=await clients.coordinator('/v1/company-lessons',{actorId,projectIds:readable.map(project=>project.id)},{authorize:()=>authorizeSession(identity)})
+            // Membership can change while lessons are read: a project named as a source must still be readable.
+            const current=new Set((await clients.allowedProjects(member)).map(project=>project.id));await authorizeSession(identity)
+            json(response,200,{lessons:(Array.isArray(result.lessons)?result.lessons:[]).map(lesson=>({...lesson,fromYourProjects:(lesson.fromYourProjects??[]).filter(item=>current.has(item.projectId))}))});return
+          }
+          const project=await clients.requireProject(member,body.projectId)
+          if(lessonDecision){
+            if(!['publish','reject'].includes(body.action))throw new MemberError('invalid_action','Choose publish or reject.')
+            // The coordinator authorizes against the draft's own project: only that project's lead can decide it.
+            json(response,200,await clients.coordinator(`/v1/lesson-drafts/${encodeURIComponent(decodeURIComponent(lessonDecision[1]))}/decision`,{actorId,action:body.action,...(body.content!==undefined?{content:body.content}:{})},{authorize:()=>authorizeSession(identity)}));return
+          }
+          json(response,200,await clients.coordinator(`/v1/company-lessons/${encodeURIComponent(decodeURIComponent(lessonWithdraw[1]))}/withdraw`,{actorId,projectId:project.id},{authorize:()=>authorizeSession(identity)}));return
         }
         if(path==='/api/member/prior-work'){
           const question=text(body.question,'Question',4000),actorId=`member:${member.email}`

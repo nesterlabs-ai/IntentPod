@@ -90,6 +90,23 @@ export interface ExecutionResult {
   completedAt?: string
   review?: { scopeHash:string; codeRevision:string; recommendation:'accept'|'changes'; criteria:Array<{criterion:string;passed:boolean;evidence:string}>; findings:string[] }
   usage?: { costMicros: number; inputTokens: number; outputTokens: number; evidence: EvidenceReference }
+  /** Technical choices the implementer made, reported with the result. Evidence for lessons; never authority. */
+  decisions?: DecisionNote[]
+}
+/** One technical choice: what was tried, what was chosen and why. */
+export interface DecisionNote { topic: string; tried: string[]; chosen: string; reason: string }
+/** Bounds an implementer's reported decisions. They are untrusted evidence, so their shape is checked exactly. */
+export function validateDecisions(value: unknown): asserts value is DecisionNote[] | undefined {
+  if (value === undefined) return
+  if (!Array.isArray(value) || value.length > 10) throw new DeliveryError('invalid_decisions', 'result.decisions must list at most 10 decisions', 400)
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) throw new DeliveryError('invalid_decisions', 'each decision must be an object', 400)
+    const extra = Object.keys(item).filter((key) => !['topic', 'tried', 'chosen', 'reason'].includes(key))
+    if (extra.length) throw new DeliveryError('invalid_decisions', 'a decision has only topic, tried, chosen and reason', 400)
+    requiredText(item.topic, 'decision.topic', 300); requiredText(item.chosen, 'decision.chosen', 500); requiredText(item.reason, 'decision.reason', 2000)
+    if (!Array.isArray(item.tried) || item.tried.length > 10) throw new DeliveryError('invalid_decisions', 'decision.tried must list at most 10 alternatives', 400)
+    for (const tried of item.tried) requiredText(tried, 'decision.tried', 500)
+  }
 }
 export interface ExecutionStatus {
   hermesTaskId?:string

@@ -49,7 +49,21 @@ jobs, graph views and curation use the coordinator and PostgreSQL.
   inside each project. Lessons are refused if they name a client, person,
   project, product or repository, include a link or address, or copy a run of
   words from the project, and are checked again when served. Nothing derives
-  spine lessons automatically yet, and delivery projects do not feed the spine.
+  knowledge-base spine lessons automatically yet.
+- Delivery projects keep company lessons in the coordinator, because the
+  knowledge-base spine runs only with the foundation profile. Changes are
+  recorded as private project episodes: decisions Sarah reports with accepted
+  work, review corrections, defects after acceptance, problems after release
+  that led to accepted follow-up work, and requirements changed after approval.
+  The configured model drafts at most two lessons per episode; drafts whose
+  outcome is not in the record or that identify the project (including ticket
+  numbers, commit hashes and file paths) are refused. A project lead publishes,
+  edits (checked again) or rejects drafts in the portal, and can withdraw support.
+  Lessons are reconciled across projects (provisional, proven, superseded).
+  Lessons are not yet given to Sarah, used in brief drafting or prior-work
+  search, merged with the knowledge-base spine, or derived from git history and
+  external tickets. Code rewrites of earlier accepted work are not detected yet.
+  Live model drafting is covered by recorded-response tests only.
 - Claude through an Anthropic API key is covered by recorded-response tests only.
   Live Claude inference for NesterAI and for Sarah through Hermes has not been
   verified in a running installation. Claude subscriptions are not supported.

@@ -24,7 +24,55 @@ export interface OutcomeObservation { id:string; projectId:string; featureId:str
 export interface CostRecord { id:string; projectId:string; featureId?:string; kind:'infrastructure'|'verification'|'human'; costMicros:number; actorId:string; occurredAt:string; evidence:EvidenceReference }
 export interface CompanyPractice { id:string; title:string; guidance:string; revision:string; publishedBy:string; publishedAt:string; state:'active'|'reverted'; revertedAt?:string; revertedBy?:string }
 export interface ReviewRun { id:string;projectId:string;featureId:string;scopeHash:string;policyRevision:string;implementationId:string;codeRevision:string;role:TeamMember['role'];assignmentId:string;state:'running'|'passed'|'changes'|'failed';createdAt:string;completedAt?:string;report?:import('./index.js').ExecutionResult['review'];error?:string;verification?:import('./index.js').AcceptanceEvidence }
+/**
+ * A change worth learning from, recorded from a project's own delivery records:
+ * what was built, what happened to it, and what replaced it. Project evidence,
+ * readable only by the project's members. Its text is assembled from records,
+ * never written by a model.
+ */
+export interface ChangeEpisode {
+  id: string; projectId: string; featureId: string
+  kind: 'delivery_decisions' | 'review_changes' | 'escaped_defect' | 'operating_feedback' | 'requirement_change'
+  /** The record text a lesson must be grounded in. */
+  text: string
+  evidence: EvidenceReference[]
+  recordedAt: string
+  /** Lesson drafting: a record is read by the model once, retried a bounded number of times. */
+  drafting: { status: 'pending' | 'drafted' | 'failed'; attempts: number; lastError?: string }
+}
+export interface LessonOption { name: string; outcome: 'chosen' | 'rejected' | 'tried'; reason: string }
+/** What a company lesson says. Everyone at the company may read it, so it names no project, client, person or identifier. */
+export interface LessonContent { slug: string; title: string; lesson: string; domain: string; outcome: string; options: LessonOption[]; tradeoffs: string[]; contradicts?: string }
+/**
+ * A lesson drafted from one project's change episodes. It reaches the company
+ * only when a project lead publishes it; until then only project members see it.
+ * A draft that fails the mechanical checks is kept as refused, with the reason.
+ */
+export interface LessonDraft {
+  id: string; projectId: string; episodeIds: string[]
+  content: LessonContent
+  state: 'pending_review' | 'refused' | 'published' | 'rejected' | 'withdrawn'
+  refusal?: string
+  createdAt: string
+  decidedBy?: string; decidedAt?: string
+  /** Set when a lead changed the drafted wording before publishing. */
+  editedBy?: string
+  lessonId?: string
+}
+/** A company lesson. Which projects taught it is private provenance, held separately. */
+export interface CompanyLesson extends LessonContent {
+  id: string
+  confidence: 'provisional' | 'proven' | 'contested'
+  status: 'current' | 'superseded' | 'withdrawn'
+  supersededBy?: string; replaces?: string
+  projectCount: number
+  firstLearned: string
+  updatedAt: string
+}
+export interface LessonContribution { projectId: string; draftIds: string[]; episodeIds: string[]; publishedBy: string; publishedAt: string }
 export interface LifecycleState {
+  changeEpisodes?:Record<string,ChangeEpisode>; lessonDrafts?:Record<string,LessonDraft>
+  companyLessons?:Record<string,CompanyLesson>; lessonProvenance?:Record<string,Record<string,LessonContribution>>
   billing?:Record<string,{id:string;projectId:string;provider:string;startsAt:string;endsAt:string;assignmentIds:string[];actualCostMicros:number;meterCostMicros:number;varianceMicros:number;state:'matched'|'needs_review'|'disputed';actorId:string;recordedAt:string;evidence:EvidenceReference;reviewedBy?:string;reviewReason?:string}>
   automationRuns?:Record<string,{projectId:string;lastCompletedAt:string;records:number}>
   reviewRuns?:Record<string,ReviewRun>

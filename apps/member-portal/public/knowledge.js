@@ -83,6 +83,50 @@ ${canAdd?`<details class="kn-add"><summary class="button small">Add a document</
 </section>`
 }
 
+const lessonStates={pending_review:['','Waiting for a lead'],refused:['warn','Not shareable yet'],published:['good','Published'],rejected:['','Rejected'],withdrawn:['','Withdrawn']}
+const confidence={provisional:'Provisional · one project',proven:'Proven',contested:'Contested'}
+const episodeKinds={delivery_decisions:'Decisions reported with accepted work',review_changes:'Review asked for changes',escaped_defect:'Defect found after acceptance',operating_feedback:'Problem found after release',requirement_change:'Requirements changed after approval'}
+const optionLabel={chosen:'Chosen',rejected:'Rejected',tried:'Tried'}
+
+/** The lesson as everyone at the company will read it. */
+function lessonBody(lesson){
+  return `<p>${h(lesson.lesson)}</p><p><strong>What happened:</strong> ${h(lesson.outcome)}</p>
+${lesson.options?.length?`<ul class="lesson-options">${lesson.options.map(option=>`<li><strong>${h(optionLabel[option.outcome]??option.outcome)}:</strong> ${h(option.name)}. ${h(option.reason)}</li>`).join('')}</ul>`:''}
+${lesson.tradeoffs?.length?`<p class="muted">Trade-offs: ${lesson.tradeoffs.map(h).join('; ')}</p>`:''}`
+}
+
+function renderDraft(draft,canPublish){
+  const [tone,label]=lessonStates[draft.state]??['',draft.state],open=['pending_review','refused'].includes(draft.state),content=draft.content
+  return `<article class="lesson-card">
+<p class="lesson-meta"><span class="badge ${tone}">${h(label)}</span> <span class="muted">${h(content.domain)} · ${h(when(draft.createdAt))}</span></p>
+<h4>${h(content.title)}</h4>${lessonBody(content)}
+${draft.refusal?`<p class="notice warn">${h(draft.refusal)} Edit the wording so it states the concept without identifying this project.</p>`:''}
+<details class="lesson-source"><summary>What it was drafted from (only this project's members see this)</summary>${(draft.episodes??[]).map(episode=>`<p><strong>${h(episodeKinds[episode.kind]??episode.kind)}</strong>${episode.taskTitle?` · ${h(episode.taskTitle)}`:''}</p><pre>${h(episode.text)}</pre>`).join('')}</details>
+${canPublish&&open?`<div class="lesson-actions">${draft.state==='pending_review'?`<button class="button primary small" type="button" data-lesson-decide="publish" data-draft="${h(draft.id)}">Publish to company</button>`:''}<button class="button ghost small" type="button" data-lesson-decide="reject" data-draft="${h(draft.id)}">Reject</button></div>
+<details class="lesson-edit"${draft.state==='refused'?' open':''}><summary>Edit wording, then publish</summary><form data-lesson-edit="${h(draft.id)}">
+<div class="field"><label>Title<input name="title" required maxlength="200" value="${h(content.title)}"></label></div>
+<div class="field"><label>Lesson<textarea name="lesson" required maxlength="2000" rows="3">${h(content.lesson)}</textarea></label></div>
+<div class="field"><label>What happened<textarea name="outcome" required maxlength="2000" rows="3">${h(content.outcome)}</textarea></label></div>
+<div class="field"><label>Trade-offs, one per line<textarea name="tradeoffs" maxlength="3000" rows="2">${h((content.tradeoffs??[]).join('\n'))}</textarea></label></div>
+<p class="muted">The edited wording is checked again before it is published. It must not name a client, person, project, product, repository, ticket or link, or copy the project's records word for word.</p>
+<button class="button primary small" type="submit">Publish edited lesson</button></form></details>`:''}
+</article>`
+}
+
+/** Lessons drafted from this project's changes, and the company's published lessons. */
+export function renderLessons(model){
+  const lessons=model.lessons
+  if(!lessons||model.customer)return ''
+  const waiting=lessons.drafts.filter(draft=>['pending_review','refused'].includes(draft.state)),decided=lessons.drafts.filter(draft=>!['pending_review','refused'].includes(draft.state)&&draft.state!=='published')
+  const company=model.companyLessons
+  return `<section class="card kn-lessons" aria-labelledby="lessons-heading"><div class="kn-section-head"><h2 id="lessons-heading">Company lessons</h2><p class="muted">When work here changes after it was built, or Sarah reports what she tried, NesterAI drafts a general lesson. ${lessons.canPublish?'As a project lead you publish it':'A project lead publishes it'}; everyone at the company then reads the lesson, never which project it came from.</p></div>
+${waiting.length?`<h3>Waiting for a lead <span class="prior-count">${waiting.length}</span></h3>${waiting.map(draft=>renderDraft(draft,lessons.canPublish)).join('')}`:'<p class="kn-none">No lesson drafts are waiting.</p>'}
+${lessons.published.length?`<h3>Published from this project</h3>${lessons.published.map(lesson=>`<article class="lesson-card"><p class="lesson-meta"><span class="badge good">${h(confidence[lesson.confidence]??lesson.confidence)}</span> <span class="muted">Reported by ${h(lesson.projectCount)} project${lesson.projectCount===1?'':'s'}</span></p><h4>${h(lesson.title)}</h4>${lessonBody(lesson)}${lessons.canPublish?`<div class="lesson-actions"><button class="button ghost small" type="button" data-lesson-withdraw="${h(lesson.id)}">Withdraw this project's support</button></div>`:''}</article>`).join('')}`:''}
+${decided.length?`<details class="kn-manage"><summary>Rejected and withdrawn drafts</summary>${decided.map(draft=>renderDraft(draft,false)).join('')}</details>`:''}
+${company?`<h3>All company lessons <span class="prior-count">${company.length}</span></h3>${company.length?company.map(lesson=>`<article class="lesson-card"><p class="lesson-meta"><span class="badge">${h(confidence[lesson.confidence]??lesson.confidence)}</span> <span class="muted">${h(lesson.domain)} · reported by ${h(lesson.projectCount)} project${lesson.projectCount===1?'':'s'}${lesson.fromYourProjects?.length?` · including ${lesson.fromYourProjects.map(item=>h(item.projectName)).join(', ')}`:''}</span></p><h4>${h(lesson.title)}</h4>${lessonBody(lesson)}</article>`).join(''):'<p class="kn-none">No lessons have been published yet.</p>'}`:'<button class="button ghost small" type="button" data-load-company-lessons>Show all company lessons</button>'}
+</section>`
+}
+
 export function renderProjectKnowledge(model){
   if(!model.selectedProjectId||model.access?.status!=='connected')return ''
   const {selected}=permissions(model),knowledge=selected?.capabilities?.knowledge!==false,name=selected?.name??'this project'
@@ -95,5 +139,6 @@ ${renderComposer(model,name)}
 </section>
 <section class="card kn-topics" aria-labelledby="knowledge-topics-heading"><div class="kn-section-head"><h2 id="knowledge-topics-heading">Topics</h2><p class="muted">Built from this project's documents and meetings. Disagreements stay visible until someone resolves them.</p></div>${renderWikiPages(model)}</section>
 ${renderSources(model)}
+${renderLessons(model)}
 ${renderPriorDrawer(model)}${source}`
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -22,6 +23,29 @@ def write_new(path, content):
         return False
     with os.fdopen(fd, "w") as stream:
         stream.write(content)
+    return True
+
+
+# Delivery skill versions NesterAI shipped earlier. An installed copy that still
+# matches one of them was never edited locally, so setup may replace it with the
+# current template. Any other content is the operator's and is left alone.
+SHIPPED_SKILL_SHA256 = {
+    "80fc37fc55fa16cc39afc827a3b6e66481b76c8171f8ccbffde8d430023b71a1",
+    "92fc3350a3317d2a5ecf3578a336288d963ab9a83d6d4d7785776dc5fed0fcf5",
+}
+
+
+def install_skill(path, content):
+    """Installs the managed delivery skill, refreshing a copy only if it is an unedited earlier release."""
+    if write_new(path, content):
+        return True
+    current = path.read_bytes()
+    if current == content.encode() or hashlib.sha256(current).hexdigest() not in SHIPPED_SKILL_SHA256:
+        return False
+    replacement = path.with_name(path.name + ".new")
+    replacement.write_text(content)
+    replacement.chmod(0o600)
+    os.replace(replacement, path)
     return True
 
 
@@ -87,7 +111,7 @@ def initialize(home, repositories, model, provider, *, command=None, create_prof
         write_new(profile / "config.yaml", profile_config)
         write_new(profile / "SOUL.md", (template / "SARAH.md").read_text())
     skill = profile / "skills" / "nesterai-delivery" / "SKILL.md"
-    write_new(skill, (template / "DELIVERY-SKILL.md").read_text())
+    install_skill(skill, (template / "DELIVERY-SKILL.md").read_text())
     write_new(stamp, json.dumps({"schemaVersion": 1, "hermesRevision": HERMES_REVISION, "profile": "sarah"}, indent=2) + "\n")
     return {"home": str(home), "profile": str(profile), "hermesRevision": HERMES_REVISION}
 
@@ -132,7 +156,7 @@ def initialize_member(home, repositories, member, command=None):
         (target / "config.yaml").chmod(0o600)
     template = Path(__file__).parent / "templates"
     write_new(target / "SOUL.md", f"# {member.get('role', 'developer')}\n\nYou are the registered {member.get('role', 'developer')} specialist. Read company conventions and approved artifacts before acting. Reviewers assess actual behavior against independently established criteria. Never accept your own implementation.\n\n" + (template / "SARAH.md").read_text())
-    write_new(target / "skills" / "nesterai-delivery" / "SKILL.md", (template / "DELIVERY-SKILL.md").read_text())
+    install_skill(target / "skills" / "nesterai-delivery" / "SKILL.md", (template / "DELIVERY-SKILL.md").read_text())
     return str(target)
 
 

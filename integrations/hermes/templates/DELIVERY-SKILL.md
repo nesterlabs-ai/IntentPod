@@ -33,6 +33,12 @@ On implementation completion, call `kanban_request_review` and supply `nesterai_
 }
 ```
 
+When you made a technical choice between approaches, add `decisions` to the same
+object: at most 10 entries of `{"topic":"what the choice was about","tried":["approaches you tried or rejected"],"chosen":"what you used","reason":"why, from what you observed"}`.
+Report only what you actually tried and observed. Decisions are evidence for
+company lessons that a project lead reviews; they never change the approved scope
+or acceptance. Omit `decisions` when nothing was chosen between alternatives.
+
 Use actual commit and check evidence. Missing or failing checks remain visible. Explain uncommitted changes as a limitation and ask for the required authority if creating a commit is prohibited by repository instructions. Do not invent a revision to make the result look complete. Review handoff submits work for independent acceptance; it does not approve or release it. Do not subsequently call `kanban_complete` on a card waiting for review. Read NesterAI review feedback before revising the implementation.
 
 ## Independent review assignments

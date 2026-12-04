@@ -86,6 +86,8 @@ export class ProjectLifecycle {
     if (roles && !roles.includes(actorId) || action!=='read' && teamPolicy(binding).customerActorIds.includes(actorId) || !await this.dependencies.board.checkAccess({project:binding,actorId,action})) throw new DeliveryError('not_authorized','current project membership and action authority are required',403)
     return binding
   }
+  /** Current membership and action authority for a project, checked on every call. */
+  async authorize(projectId: string, actorId: string, action: DeliveryAction): Promise<ProjectBinding> { return this.require(projectId, actorId, action) }
   async view(projectId:string,actorId:string,at?:string) {
     const compiled = await this.knowledge.view(projectId,actorId)
     const binding=await this.require(projectId,actorId,'read'),state=await this.dependencies.store.read(),customer=teamPolicy(binding).customerActorIds.includes(actorId)

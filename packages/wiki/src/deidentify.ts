@@ -66,9 +66,22 @@ function containsPhrase(text: string, phrase: string): boolean {
 const LINK = /\bhttps?:\/\/[^\s)>\]]+|\bwww\.[^\s)>\]]+|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:com|net|org|co|health|in|uk|de|us|eu)\b/giu
 const CONTACT = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu
 
+/**
+ * Tracker and version-control identifiers: ticket keys (ABC-123), issue and pull
+ * request numbers (#123) and commit hashes. Each points straight back at one
+ * project. Standards that share the ticket-key shape (UTF-8, ISO-8601) are not
+ * identifiers.
+ */
+const TICKET = /\b([A-Z][A-Z0-9]{1,9})-\d+\b/gu
+const STANDARDS = new Set(['UTF', 'ISO', 'SHA', 'RFC', 'GPT', 'AES', 'TLS', 'SSL', 'HTTP', 'IPV', 'ES', 'ECMA', 'PEP', 'CVE', 'OWASP', 'PCI', 'SOC', 'WCAG', 'IEEE', 'ANSI', 'MP', 'H', 'X'])
+const ISSUE = /(?<![\p{L}\p{N}&])#\d+\b/gu
+const COMMIT = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,64}\b/gu
+/** A repository path such as src/import/validate.ts. Paths name a project's own structure. */
+const PATH = /(?<![\p{L}\p{N}])(?:\.{1,2}\/)?(?:[\w.-]+\/)+[\w.-]+\.[A-Za-z][A-Za-z0-9]{0,7}\b/gu
+
 export interface LeakFinding {
   term: string
-  kind: 'client' | 'person' | 'cell' | 'project' | 'repository' | 'link' | 'contact' | 'quote'
+  kind: 'client' | 'person' | 'cell' | 'project' | 'repository' | 'link' | 'contact' | 'reference' | 'path' | 'quote'
 }
 
 /** The first run of VERBATIM_RUN or more words the text shares with any source, if one exists. */
@@ -124,7 +137,13 @@ export function findIdentifyingLeaks(text: string, terms: IdentifyingTerms): Lea
     if (containsPhrase(text, repository) || containsPhrase(text, name)) found.push({ term: repository, kind: 'repository' })
   }
   for (const match of text.matchAll(CONTACT)) found.push({ term: match[0], kind: 'contact' })
-  for (const match of text.replace(CONTACT, ' ').matchAll(LINK)) found.push({ term: match[0], kind: 'link' })
+  const withoutContacts = text.replace(CONTACT, ' ')
+  for (const match of withoutContacts.matchAll(LINK)) found.push({ term: match[0], kind: 'link' })
+  const withoutLinks = withoutContacts.replace(LINK, ' ')
+  for (const match of withoutLinks.matchAll(TICKET)) if (!STANDARDS.has(match[1]!)) found.push({ term: match[0], kind: 'reference' })
+  for (const match of withoutLinks.matchAll(ISSUE)) found.push({ term: match[0], kind: 'reference' })
+  for (const match of withoutLinks.matchAll(COMMIT)) found.push({ term: match[0], kind: 'reference' })
+  for (const match of withoutLinks.matchAll(PATH)) found.push({ term: match[0], kind: 'path' })
   const copied = verbatimRun(text, terms.sources ?? [])
   if (copied !== undefined) found.push({ term: copied, kind: 'quote' })
   return found

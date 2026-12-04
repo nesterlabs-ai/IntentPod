@@ -98,9 +98,28 @@ export function createMemberController({ request, onChange = () => {}, nonce = (
       return model
     },
     async refresh() { await refresh(); return loadFeatures() },
+    /** Lesson drafts and published lessons for the selected project. Unavailable lessons simply do not show. */
+    async loadLessons() {
+      const projectId=model.selectedProjectId
+      if(!projectId||model.customer||!canUse(model,'read'))return update({lessons:undefined})
+      try{const result=await request(`/projects/${encodeURIComponent(projectId)}/lessons`);if(model.selectedProjectId===projectId)update({lessons:result})}
+      catch{if(model.selectedProjectId===projectId)update({lessons:undefined})}
+      return model
+    },
+    async decideLesson(draftId,action,content) {
+      requireProject('read');const projectId=model.selectedProjectId
+      await request(`/lesson-drafts/${encodeURIComponent(draftId)}`,{method:'POST',body:{projectId,action,...(content?{content}:{})}})
+      return this.loadLessons()
+    },
+    async withdrawLesson(lessonId) {
+      requireProject('read');const projectId=model.selectedProjectId
+      await request(`/company-lessons/${encodeURIComponent(lessonId)}/withdraw`,{method:'POST',body:{projectId}})
+      update({companyLessons:undefined});return this.loadLessons()
+    },
+    async loadCompanyLessons() { const result=await request('/company-lessons',{method:'POST',body:{}});return update({companyLessons:Array.isArray(result.lessons)?result.lessons:[]}) },
     async selectProject(projectId) {
       if (!model.projects.some((project) => project.id === projectId)) throw new Error('Choose a project from your current access list.')
-      update({ selectedProjectId: projectId, sources:[],sourceImports:[],sourceContext:undefined,knowledgeAnswer:undefined,workspace:undefined,codeChanges:undefined,selectedTaskId:'',workspaceDrafts:{},features: [], memory: [], sources:[],sourceImports:[],sourceContext:undefined,wiki:undefined,knowledgeJobs:[],wikiCapabilities:undefined, deliveryMetrics: undefined, customer: false, roles:undefined,metricComparison:undefined,reviewRuns:[],billing:[],automationRuns:[],team:[], iterations:[], impacts:[], improvements:[], companyPractices:[], outcomeObservations:[], featureNotice: '', selectedEventId: '', draft: { title: '', transcript: '', meetingUrl: '', permission: false }, nonces: {}, result: null }); return loadFeatures()
+      update({ selectedProjectId: projectId, lessons:undefined, sources:[],sourceImports:[],sourceContext:undefined,knowledgeAnswer:undefined,workspace:undefined,codeChanges:undefined,selectedTaskId:'',workspaceDrafts:{},features: [], memory: [], sources:[],sourceImports:[],sourceContext:undefined,wiki:undefined,knowledgeJobs:[],wikiCapabilities:undefined, deliveryMetrics: undefined, customer: false, roles:undefined,metricComparison:undefined,reviewRuns:[],billing:[],automationRuns:[],team:[], iterations:[], impacts:[], improvements:[], companyPractices:[], outcomeObservations:[], featureNotice: '', selectedEventId: '', draft: { title: '', transcript: '', meetingUrl: '', permission: false }, nonces: {}, result: null }); return loadFeatures()
     },
     editDraft(key, value, notify = true) { model = { ...model, draft: { ...model.draft, [key]: value }, nonces: {}, result: null }; if (notify) onChange(model) },
     async loadTranscript(file) { let transcript;if(file&&/\.docx$/i.test(file.name)){requireProject('transcript');if(file.size>2*1024*1024)throw new Error('Choose a Word archive no larger than 2 MB.');const bytes=new Uint8Array(await file.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));const result=await request('/transcripts/extract',{method:'POST',body:{projectId:model.selectedProjectId,filename:file.name,base64:btoa(binary)}});transcript=validateTranscript(result.transcript)}else transcript=await readTranscriptFile(file); update({ draft: { ...model.draft, transcript }, nonces: {}, result: null }); return model },
@@ -486,6 +505,7 @@ async function initialize() {
       controller.update({selectedTaskId:page==='board'?id:'',codeChanges:undefined})
       if(page==='first-use')void refreshFirstUse()
       if(page==='chat')void loadChat()
+      if(page==='knowledge')void controller.loadLessons()
       const focus=page==='knowledge'&&id?document.getElementById(id):page==='board'&&id?document.getElementById('task-detail'):null
       if(focus){focus.focus();if(!focus.closest('dialog'))focus.scrollIntoView({block:'start'})}
       else{
@@ -512,7 +532,7 @@ async function initialize() {
       }
     })
     document.addEventListener('change', (event) => {
-      if (event.target.hasAttribute('data-project')) void perform(async()=>{const projectId=event.target.value,url=new URL(location.href);url.searchParams.set('project',projectId);if(url.hash.startsWith('#board/'))url.hash='board';history.replaceState(null,'',url);await controller.selectProject(projectId);if(location.hash==='#first-use')await refreshFirstUse()})
+      if (event.target.hasAttribute('data-project')) void perform(async()=>{const projectId=event.target.value,url=new URL(location.href);url.searchParams.set('project',projectId);if(url.hash.startsWith('#board/'))url.hash='board';history.replaceState(null,'',url);await controller.selectProject(projectId);if(location.hash==='#first-use')await refreshFirstUse();if(location.hash.startsWith('#knowledge'))await controller.loadLessons()})
       if (event.target.name==='scope'&&event.target.closest('[data-ask-knowledge]')) { const input=document.getElementById('knowledge-question'),draft=input?.value??'';controller.update({knowledgeScope:event.target.value});const next=document.getElementById('knowledge-question');if(next){next.value=draft;next.focus()} }
       if (event.target.hasAttribute('data-draft-permission')) controller.editDraft('permission', event.target.checked)
       if (event.target.hasAttribute('data-transcript-file') && event.target.files?.[0]) void perform(() => controller.loadTranscript(event.target.files[0]))
@@ -524,6 +544,9 @@ async function initialize() {
       if(event.target.matches('[data-workflow]')){event.preventDefault();const form=event.target,values=Object.fromEntries(new FormData(form));values.idFeature=form.dataset.feature;const fingerprint=JSON.stringify(values);if(form.dataset.fingerprint!==fingerprint){form.dataset.fingerprint=fingerprint;form.dataset.eventId=crypto.randomUUID()}void perform(async()=>{await submitWorkflow(form.dataset.workflow,values,controller.getState(),api,form.dataset.eventId);await controller.refresh()});return}
       if(event.target.matches('[data-team-operation]')){event.preventDefault();const form=event.target,values=Object.fromEntries(new FormData(form));values.featureIds=new FormData(form).getAll('featureIds');form.dataset.eventId??=crypto.randomUUID();void perform(async()=>{await submitTeamOperation(form.dataset.teamOperation,values,controller.getState(),api,form.dataset.eventId);await controller.refresh()});return}
       if(event.target.matches('[data-wiki-operation]')){event.preventDefault();const form=event.target,fields=Object.fromEntries(new FormData(form));void perform(async()=>{await submitWikiOperation(controller.getState(),form.dataset.wikiOperation,fields,api);await controller.refresh()});return}
+      if(event.target.matches('[data-lesson-edit]')){event.preventDefault();const form=event.target,fields=Object.fromEntries(new FormData(form)),draft=controller.getState().lessons?.drafts?.find(item=>item.id===form.dataset.lessonEdit);if(!draft)return
+        const content={...draft.content,title:String(fields.title??'').trim(),lesson:String(fields.lesson??'').trim(),outcome:String(fields.outcome??'').trim(),tradeoffs:String(fields.tradeoffs??'').split('\n').map(line=>line.trim()).filter(Boolean)}
+        void perform(async()=>{await controller.decideLesson(draft.id,'publish',content);toast('Edited lesson published. Everyone at the company can now read it, without this project\'s name.')});return}
       if(event.target.matches('[data-chat-form]')){event.preventDefault();const text=String(new FormData(event.target).get('message')??'').trim();if(text)void sendChat({text});return}
       if(event.target.matches('[data-ask-knowledge]')){event.preventDefault();const form=new FormData(event.target),question=String(form.get('question')??'').trim(),scope=form.get('scope')==='all'?'all':'project';if(!question)return;void perform(()=>askKnowledge(question,scope));return}
       if(event.target.matches('[data-add-source]')){event.preventDefault();const fields=Object.fromEntries(new FormData(event.target));void perform(async()=>{const fingerprint=JSON.stringify(fields);if(event.target.dataset.sourceFingerprint!==fingerprint){event.target.dataset.sourceId=crypto.randomUUID();event.target.dataset.sourceFingerprint=fingerprint}const id=event.target.dataset.sourceId,bytes=new TextEncoder().encode(fields.text),hash=await crypto.subtle.digest('SHA-256',bytes),revision=Array.from(new Uint8Array(hash),value=>value.toString(16).padStart(2,'0')).join('');await api('/memory/sources',{method:'POST',body:{projectId:controller.getState().selectedProjectId,nonce:id,source:{id:`document:${id}`,title:fields.title,kind:fields.kind,text:fields.text,revision,occurredAt:new Date(fields.occurredAt).toISOString(),audience:'project'}}});await controller.refresh()})}
@@ -580,6 +603,9 @@ async function initialize() {
       if(target.dataset.firstUseMeeting){const run=controller.getState().firstUse?.runs.find(row=>row.id===target.dataset.firstUseMeeting);controller.update({tab:'meeting',draft:{...controller.getState().draft,title:'Pod first-use '+run.marker,permission:false}});location.hash='share';return}
       if(target.dataset.firstUseAction){const id=target.dataset.run,action=target.dataset.firstUseAction,fields={};for(const [selector,key]of [['source','sourceKey'],['bot','meetingId'],['feature','featureId']]){const input=document.querySelector(`[data-first-use-${selector}="${id}"]`);if(input?.value)fields[key]=input.value}void perform(async()=>{const result=await api(`/first-use/${id}/${action}`,{method:'POST',body:fields});await controller.refresh();await refreshFirstUse();toast(action==='propose'?'Test proposal recorded. Review it through the normal approval workflow.':result.passed?'First-use evidence verified.':'Test action completed. Refresh retained knowledge and continue the checklist.')});return}
 
+      if(target.dataset.lessonDecide){const action=target.dataset.lessonDecide;if(action==='reject'&&!confirm('Reject this lesson draft? It will not be offered to the company.'))return;void perform(async()=>{await controller.decideLesson(target.dataset.draft,action);toast(action==='publish'?'Lesson published. Everyone at the company can now read it, without this project\'s name.':'Draft rejected.')});return}
+      if(target.dataset.lessonWithdraw){if(!confirm('Withdraw this project\'s support for the lesson? A lesson no project supports is no longer shown.'))return;void perform(async()=>{await controller.withdrawLesson(target.dataset.lessonWithdraw);toast('Support withdrawn.')});return}
+      if(target.hasAttribute('data-load-company-lessons')){void perform(()=>controller.loadCompanyLessons());return}
       if(target.hasAttribute('data-check-prior')){const question=target.dataset.question;if(question)void perform(()=>askKnowledge(question,'all',true));return}
       if(target.dataset.chatAction){void sendChat({action:target.dataset.chatAction,label:target.dataset.chatLabel});return}
       if(target.dataset.chatSend){void sendChat({text:target.dataset.chatSend});return}

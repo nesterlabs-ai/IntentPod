@@ -40,6 +40,24 @@ def text(value, name, maximum=20000):
     return value
 
 
+def reported_decisions(value):
+    """Sarah's reported decisions in the exact shape NesterAI accepts, or None.
+
+    They are evidence for company lessons, never part of what makes a delivery
+    valid, so a malformed list is dropped rather than failing the result.
+    """
+    def bounded(item, maximum):
+        return isinstance(item, str) and bool(item.strip()) and len(item) <= maximum
+    if not isinstance(value, list) or not value or len(value) > 10:
+        return None
+    for item in value:
+        if (not isinstance(item, dict) or set(item) != {"topic", "tried", "chosen", "reason"}
+                or not bounded(item["topic"], 300) or not bounded(item["chosen"], 500) or not bounded(item["reason"], 2000)
+                or not isinstance(item["tried"], list) or len(item["tried"]) > 10 or not all(bounded(tried, 500) for tried in item["tried"])):
+            return None
+    return value
+
+
 class Bridge:
     def __init__(self, *, home, state, projects_file, command=None, timeout=60):
         self.home = Path(home).resolve()
@@ -342,11 +360,11 @@ class Bridge:
                 proxy_config = {"model": {"default": model, "provider": "custom", "base_url": os.environ.get("NESTERAI_MODEL_PROXY_URL", "http://hermes-bridge:3401/v1"), "api_key": proxy_token, "api_mode": "chat_completions"}, "terminal": {"backend": "local", "cwd": str(repository), "timeout": 180}, "kanban": {"dispatch_in_gateway": False}, "agent": {"max_turns": 60}}
                 config_path.write_text(json.dumps(proxy_config, indent=2) + "\n")
                 config_path.chmod(0o600)
-                from setup import write_new
+                from setup import install_skill, write_new
                 template = Path(__file__).parent / "templates"
                 role = members[0].get("role", "developer") if members else "developer"
                 write_new(target / "SOUL.md", "You are the approved " + role + " specialist.\n" + (template / "SARAH.md").read_text())
-                write_new(target / "skills" / "nesterai-delivery" / "SKILL.md", (template / "DELIVERY-SKILL.md").read_text())
+                install_skill(target / "skills" / "nesterai-delivery" / "SKILL.md", (template / "DELIVERY-SKILL.md").read_text())
             record = self._record(assignment_id)
             if record and record["fingerprint"] != fingerprint:
                 raise BridgeError("assignment_conflict", "Assignment identity is already bound to different approved work")
@@ -518,6 +536,10 @@ class Bridge:
                          and isinstance(result.get("limitations"), list) and isinstance(result.get("implementerId"), str))
                 valid = valid and all(isinstance(check, dict) and isinstance(check.get("name"), str) and type(check.get("passed")) is bool and isinstance(check.get("evidence"), str) for check in result["checks"])
                 valid = valid and all(isinstance(value, str) for value in result["artifactUrls"] + result["limitations"])
+                if "decisions" in result:
+                    decisions = reported_decisions(result["decisions"])
+                    if decisions is None:
+                        result.pop("decisions")
                 if valid:
                     _, repository, _, _ = self.project(json.loads(record["request"])["projectId"])
                     try:

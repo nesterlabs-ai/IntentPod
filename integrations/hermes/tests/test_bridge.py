@@ -14,7 +14,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from bridge import Bridge, BridgeError, server
+from bridge import Bridge, BridgeError, reported_decisions, server
 from setup import initialize, configured_base_url
 
 
@@ -191,6 +191,18 @@ class BridgeTests(unittest.TestCase):
         result = {"assignmentId": self.assignment["id"], "codeRevision": revision, "environment": "fixture", "checks": [{"name": "check", "passed": True, "evidence": "output"}], "artifactUrls": [], "limitations": [], "implementerId": "sarah"}
         self.bridge.cli("demo", "complete", receipt["externalTaskId"], "--metadata", json.dumps({"nesterai_result": result}))
         self.assertEqual(self.bridge.status(self.assignment["id"])["result"], result)
+
+    def test_reported_decisions_pass_through_and_malformed_ones_are_dropped(self):
+        receipt = self.bridge.submit(self.assignment)
+        revision = subprocess.check_output(["git", "-C", str(self.repo), "rev-parse", "HEAD"], text=True).strip()
+        decisions = [{"topic": "Reading tables from PDF", "tried": ["Tesseract OCR"], "chosen": "pdfplumber", "reason": "OCR misread table rows"}]
+        result = {"assignmentId": self.assignment["id"], "codeRevision": revision, "environment": "fixture", "checks": [{"name": "check", "passed": True, "evidence": "output"}], "artifactUrls": [], "limitations": [], "implementerId": "sarah", "decisions": decisions}
+        self.bridge.cli("demo", "complete", receipt["externalTaskId"], "--metadata", json.dumps({"nesterai_result": result}))
+        self.assertEqual(self.bridge.status(self.assignment["id"])["result"]["decisions"], decisions)
+        # A malformed list never fails the delivery; it is simply not evidence.
+        self.assertIsNone(reported_decisions([{"topic": "x", "tried": "Tesseract", "chosen": "y", "reason": "z"}]))
+        self.assertIsNone(reported_decisions([{**decisions[0], "approved": True}]))
+        self.assertIsNone(reported_decisions(decisions * 11))
 
     def test_delivery_must_include_the_exact_accepted_prerequisite(self):
         base = self.bridge.resolve_base("demo")["baseRevision"]

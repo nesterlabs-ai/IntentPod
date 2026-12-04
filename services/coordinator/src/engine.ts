@@ -8,12 +8,12 @@ import {
   DeliveryError, canonicalJson, requiredText, scopeHash, validateEvidenceReference, validateProject, validateScope,
   type AcceptanceEvidence, type Assignment, type BoardAdapter, type CommunicationAdapter, type CommunicationMessage,
   type DeliveryAction, type EvidenceReference, type ExecutionAdapter, type ExecutionResult, type FeatureRecord,
-  type FeatureScope, type ProjectBinding, type ReleaseEvidence, type ScopeRevision, type WorkState, type BoardTask, type DeliveryOutcome
-} from '@nester/delivery'
+  type FeatureScope, type ProjectBinding, type ReleaseEvidence, type ScopeRevision, type WorkState, type BoardTask, type DeliveryOutcome, validateDecisions } from '@nester/delivery'
 import type { TaskPlan, WorkflowJob, WorkflowLease, WorkflowState, WorkflowStore, WorkflowTransaction } from '@nester/workflow-store'
 import type { ScopePlanner } from './planner.js'
 import { boundProjectContext, workflowProjectContext, type ProjectContextProvider } from './context.js'
 import { ProjectLifecycle, invalidateWork, type GateDecision } from './lifecycle.js'
+import { CompanyLessons } from './lessons.js'
 import { artifactDigest, emptyLifecycle, gateRequirements, teamPolicy, affectedWork } from '@nester/delivery'
 import type { NativeDecision } from '@nester/communication'
 import type { SourceConnector } from './sources.js'
@@ -90,12 +90,14 @@ export class DeliveryCoordinator {
   readonly reviews:ReviewWorkflow
   readonly workspace:ProjectWorkspace
   readonly automation:OperatingAutomation
+  readonly lessons:CompanyLessons
   private readonly now: () => string
   private readonly workerId = randomUUID()
   constructor(private readonly dependencies: CoordinatorDependencies) {
     this.store = dependencies.store; this.now = dependencies.now ?? (() => new Date().toISOString())
     this.workspace=new ProjectWorkspace({store:this.store,board:dependencies.board,execution:dependencies.execution,now:this.now})
     this.lifecycle = new ProjectLifecycle({ compiler:dependencies.memoryCompiler,store:this.store,board:dependencies.board,now:this.now,propose:input=>this.propose(input),answer:(id,question,input,automatic)=>this.answerClarification(id,question,input,automatic) })
+    this.lessons=new CompanyLessons({store:this.store,compiler:dependencies.memoryCompiler,now:this.now,authorize:(projectId,actorId,action)=>this.lifecycle.authorize(projectId,actorId,action)})
     this.automation=new OperatingAutomation({store:this.store,board:dependencies.board,execution:dependencies.execution,lifecycle:this.lifecycle,now:this.now,connections:dependencies.automations??[]})
     this.sourceImports=dependencies.sourceImports??(dependencies.sourceConnectors?new SourceImports({store:this.store,connectors:dependencies.sourceConnectors,knowledge:async()=>this.lifecycle.knowledge,now:this.now}):undefined)
     this.reviews=new ReviewWorkflow({store:this.store,board:dependencies.board,execution:dependencies.execution,lifecycle:this.lifecycle,now:this.now,accept:(id,input)=>this.accept(id,input,true),changes:(id,input)=>this.requestChanges(id,{...input,eventId:input.reviewId})})
@@ -551,7 +553,7 @@ export class DeliveryCoordinator {
   async recordResult(featureId: string, input: { eventId: string; result: ExecutionResult }): Promise<FeatureRecord> {
     const result = input.result
     requiredText(result?.assignmentId, 'result.assignmentId', 1000); requiredText(result?.codeRevision, 'result.codeRevision', 200); requiredText(result?.environment, 'result.environment', 200); requiredText(result?.implementerId, 'result.implementerId', 300)
-    validateChecks(result.checks, 'result.checks')
+    validateChecks(result.checks, 'result.checks'); validateDecisions(result.decisions)
     if (!Array.isArray(result.artifactUrls) || !Array.isArray(result.limitations) || result.artifactUrls.some((item) => typeof item !== 'string') || result.limitations.some((item) => typeof item !== 'string')) throw new DeliveryError('invalid_input', 'result artifacts and limitations must be text arrays', 400)
     return this.store.transaction((tx) => receipt(tx, input.eventId, { featureId, ...input }, this.now(), () => {
       const feature = featureOf(tx.state, featureId); const assignment = tx.state.assignments[result.assignmentId]
@@ -766,6 +768,8 @@ export class DeliveryCoordinator {
     await this.sourceImports?.tick()
     await this.automation.schedule()
     await this.followUp()
+    // Lessons are a by-product of delivery and never hold it up.
+    try { await this.lessons.record(); await this.lessons.draft(5) } catch { console.error(JSON.stringify({ event: 'company_lessons_failed' })) }
     return { processed, failed, reconciled }
   }
   private jobTransaction<T>(job: WorkflowJob, operation: (tx: WorkflowTransaction) => T | Promise<T>): Promise<T> { return this.store.transaction(operation, { id: job.id, token: job.leaseToken! }) }
