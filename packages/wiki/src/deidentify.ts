@@ -14,6 +14,11 @@
  * Mechanical rather than asked of the model: the model proposing the learning is
  * the same one that would be judging whether it leaked, and a check that can be
  * talked out of is not a check.
+ *
+ * Names are not the only way a lesson identifies its project. A link or address
+ * points straight at the client, a repository name is often the product's own,
+ * and a sentence copied from the project carries its context with it. A lesson
+ * states the concept — what was tried, what was chosen and why — in its own words.
  */
 
 export interface IdentifyingTerms {
@@ -23,9 +28,22 @@ export interface IdentifyingTerms {
   people: string[]
   /** The cell identifier itself, e.g. RETL. */
   cells: string[]
+  /**
+   * Project and product names, matched as whole phrases. Unlike a client name
+   * these are often built from ordinary words ("Clinic Voice"), so matching one
+   * word alone would refuse every lesson about voice.
+   */
+  projects?: string[]
+  /** Repository names, e.g. "acme/invoice-import" or "invoice-import". */
+  repositories?: string[]
+  /** The project's own text. A lesson must not copy a run of it verbatim. */
+  sources?: string[]
 }
 
 const SHORT_WORDS = new Set(['the', 'and', 'for', 'inc', 'ltd', 'llc', 'co', 'of', 'st'])
+
+/** Consecutive words shared with the project before a lesson counts as a copy. */
+export const VERBATIM_RUN = 8
 
 /** Distinct words worth protecting from a name, ignoring generic ones. */
 function nameTokens(value: string): string[] {
@@ -33,9 +51,40 @@ function nameTokens(value: string): string[] {
     .filter((token) => token.length >= 3 && !SHORT_WORDS.has(token))
 }
 
+const words = (value: string): string[] => value.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')
+
+/** A whole phrase, bounded so "voice" never matches inside "invoice". */
+function containsPhrase(text: string, phrase: string): boolean {
+  const trimmed = phrase.trim()
+  if (trimmed.length < 3) return false
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(trimmed)}(?![\\p{L}\\p{N}])`, 'iu').test(text)
+}
+
+// Bare domains are matched only for the endings businesses use for their own
+// sites. Tool names such as socket.io or pipecat.ai are what a lesson is about.
+const LINK = /\bhttps?:\/\/[^\s)>\]]+|\bwww\.[^\s)>\]]+|\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.(?:com|net|org|co|health|in|uk|de|us|eu)\b/giu
+const CONTACT = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu
+
 export interface LeakFinding {
   term: string
-  kind: 'client' | 'person' | 'cell'
+  kind: 'client' | 'person' | 'cell' | 'project' | 'repository' | 'link' | 'contact' | 'quote'
+}
+
+/** The first run of VERBATIM_RUN or more words the text shares with any source, if one exists. */
+function verbatimRun(text: string, sources: readonly string[]): string | undefined {
+  const own = words(text)
+  if (own.length < VERBATIM_RUN) return undefined
+  const grams = new Set<string>()
+  for (const source of sources) {
+    const tokens = words(source)
+    for (let index = 0; index + VERBATIM_RUN <= tokens.length; index++) grams.add(tokens.slice(index, index + VERBATIM_RUN).join(' '))
+  }
+  for (let index = 0; index + VERBATIM_RUN <= own.length; index++) {
+    const gram = own.slice(index, index + VERBATIM_RUN).join(' ')
+    if (grams.has(gram)) return gram
+  }
+  return undefined
 }
 
 /**
@@ -61,10 +110,23 @@ export function findIdentifyingLeaks(text: string, terms: IdentifyingTerms): Lea
   // A cell identifier is short and often an acronym, so it is matched exactly
   // rather than tokenised, to avoid rejecting an unrelated three-letter word.
   for (const cell of terms.cells) {
-    if (new RegExp(`\\b${cell.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\b`, 'iu').test(text)) {
+    if (new RegExp(`\\b${escape(cell)}\\b`, 'iu').test(text)) {
       found.push({ term: cell, kind: 'cell' })
     }
   }
+  for (const project of terms.projects ?? []) {
+    if (containsPhrase(text, project)) found.push({ term: project, kind: 'project' })
+  }
+  for (const repository of terms.repositories ?? []) {
+    // "owner/name" is checked whole and by its name, since a lesson is more
+    // likely to say "the invoice-import service" than the full path.
+    const name = repository.split('/').at(-1) ?? repository
+    if (containsPhrase(text, repository) || containsPhrase(text, name)) found.push({ term: repository, kind: 'repository' })
+  }
+  for (const match of text.matchAll(CONTACT)) found.push({ term: match[0], kind: 'contact' })
+  for (const match of text.replace(CONTACT, ' ').matchAll(LINK)) found.push({ term: match[0], kind: 'link' })
+  const copied = verbatimRun(text, terms.sources ?? [])
+  if (copied !== undefined) found.push({ term: copied, kind: 'quote' })
   return found
 }
 

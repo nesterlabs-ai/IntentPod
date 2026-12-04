@@ -61,7 +61,8 @@ const SYSTEM = [
   `domain must be exactly one of: ${[...INDUSTRIES, ...TECHNOLOGIES].join(', ')}`,
   'A lesson is portable. "Healthcare work needs HIPAA compliance", "use pipecat for real-time voice rather than building transport", "we moved off that model because latency was too high" are lessons. "We kept the page in stealth until January" is not — it is true only here.',
   'outcome must describe something that already happened and its consequence. If nothing has happened yet there is no lesson. Restating the decision is not an outcome.',
-  'Never name the client, any person, or the project. Write so someone with no access to this project can read it.',
+  'Never name the client, any person, the project, its product or its repository, and never include a link or address. Write so someone with no access to this project can read it: state the concept — what was tried, what was chosen and why — not the use case.',
+  'Write in your own words. A sentence copied from the project carries its context with it and is refused.',
   'Most projects yield no lessons, especially early ones where nothing has played out. Return an empty array rather than promoting a decision into a rule.'
 ].join('\n')
 
@@ -109,6 +110,11 @@ function outcomeGrounded(outcome: string, cell: WikiCell): { grounded: boolean; 
   return { grounded: false }
 }
 
+/** Where a cell records the lessons it contributed to the spine. */
+export function isLearningRecord(cell: string, path: string): boolean {
+  return path.startsWith(`${cell}/learnings/`)
+}
+
 /** People named across the cell, so a lesson cannot mention one. */
 function peopleIn(cell: WikiCell): string[] {
   const names = new Set<string>()
@@ -128,14 +134,20 @@ export async function deriveLearnings(
   model: DerivationModel,
   logger: DerivationLogger = { info: () => undefined }
 ): Promise<DerivationResult> {
-  const cell = await reader.read(cellName)
+  const read = await reader.read(cellName)
+  // The cell's own record of lessons it contributed is the output of this pass,
+  // not evidence for it; reading it back would let a lesson ground itself.
+  const cell = read && { ...read, articles: read.articles.filter((article) => !isLearningRecord(cellName, article.path)) }
   if (cell === undefined || cell.articles.length === 0) return { cell: cellName, accepted: [], rejected: [] }
 
   const declaration = (await readCellDeclarations(root)).get(cellName)
   const terms: IdentifyingTerms = {
     clients: declaration?.client ? [declaration.client] : [],
     people: peopleIn(cell),
-    cells: [cellName]
+    cells: [cellName],
+    projects: declaration?.name && declaration.name !== cellName ? [declaration.name] : [],
+    repositories: declaration?.repositories ?? [],
+    sources: cell.articles.map((article) => `${article.title}\n${article.body}`)
   }
 
   const user = [
@@ -167,9 +179,12 @@ export async function deriveLearnings(
       rejected.push({ slug: draft.slug, reason: 'outcome is not grounded in the cell' })
       continue
     }
-    const leaks = findIdentifyingLeaks(`${draft.title} ${draft.lesson} ${draft.outcome}`, terms)
+    // The slug is checked too: it becomes the lesson's path, which everyone can see.
+    const leaks = [draft.slug.replace(/-/gu, ' '), draft.title, draft.lesson, draft.outcome, draft.contradicts ?? ''].flatMap((field) => findIdentifyingLeaks(field, terms))
     if (leaks.length > 0) {
-      rejected.push({ slug: draft.slug, reason: `names ${leaks[0]!.kind} "${leaks[0]!.term}"` })
+      const leak = leaks[0]!
+      // The copied words stay out of the reason: it is read by operators who may not be members.
+      rejected.push({ slug: draft.slug, reason: leak.kind === 'quote' ? 'copies the project verbatim' : `names ${leak.kind} "${leak.term}"` })
       continue
     }
     accepted.push({ ...draft, cell: cellName, source: source! })

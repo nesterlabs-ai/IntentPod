@@ -14,7 +14,7 @@ export { parseDeclarations, readCellDeclarations, type CellDeclaration } from '.
 export { writeClientArticles, clientSlug } from './client-articles.js'
 export { findIdentifyingLeaks, isDeidentified, type IdentifyingTerms, type LeakFinding } from './deidentify.js'
 export {
-  deriveLearnings,
+  deriveLearnings, isLearningRecord,
   type DerivationModel, type DerivationResult, type DerivedLearning, type LearningCandidateDraft
 } from './learning-derivation.js'
 export {

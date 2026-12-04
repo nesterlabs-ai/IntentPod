@@ -1,9 +1,9 @@
 {
   "formatVersion": 1,
   "version": "0.1.0",
-  "sourceRevision": "894740fe0c0b6c0c99e80cb43d032579ce51557b",
+  "sourceRevision": "5070179d3e402020ef568802e5037779f0208eea",
   "sourceSnapshot": "working-tree bytes identified by hashes; no Git history included",
-  "buildId": "b9ef86347acd1d7d59139d1ee4ea92298ddd07cec8910b73ec1a89a05dbc6a13",
+  "buildId": "1420428843b39de962bde2f257cef92985f461ab495bb373c9c221c2f84ed3be",
   "files": [
     {
       "path": ".dockerignore",
@@ -19,8 +19,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "sha256": "cf61fa6cea0f4418dec499bb5b744e72cc9d22b948daeacf95ceb035af512508",
-      "bytes": 6894,
+      "sha256": "4f3c0314a9776687b583040a30136042a01d756330ed38eac1e41ac37dd51d03",
+      "bytes": 6906,
       "mode": 420
     },
     {
@@ -901,8 +901,8 @@
     },
     {
       "path": "docs/STATUS.md",
-      "sha256": "c4e2b15971abf103e88456fbec8ee7136273d0db53c6a7e4f0efcd6b1ddc9781",
-      "bytes": 8804,
+      "sha256": "41aee72e51bc8d155e88d8634e7a0a1e3ea2dd4173aae42abec9e6097bb78f95",
+      "bytes": 9268,
       "mode": 420
     },
     {
@@ -1945,8 +1945,8 @@
     },
     {
       "path": "packages/wiki/src/cell-reader.ts",
-      "sha256": "8c63c4bf518384b1521e35faa972e80656f258be9967e5dcc84aa05b7ce66128",
-      "bytes": 4193,
+      "sha256": "ac5bb4d91d8f213b12b70b95d9823020a491f69c491be91a72a1559a1e4e0a95",
+      "bytes": 4486,
       "mode": 420
     },
     {
@@ -1963,14 +1963,14 @@
     },
     {
       "path": "packages/wiki/src/declarations.ts",
-      "sha256": "1e986f67d6beb26626ad34ef0924eb4f9c27127dec9bc8016ea61002f55f09db",
-      "bytes": 3136,
+      "sha256": "f658ac631e726f1b34e9fe14255e1795998f7c197c649866f3bc28b6b4d4b51d",
+      "bytes": 3371,
       "mode": 420
     },
     {
       "path": "packages/wiki/src/deidentify.ts",
-      "sha256": "bcefea8985ad0a90c3697d0e6d795b4559dec8c134a92c1d567a42bd8d3bea16",
-      "bytes": 2836,
+      "sha256": "c7b7c2f2384044c175b4cb7e84b76f789f5b48228fc0c23ebc2796a77d40a351",
+      "bytes": 6212,
       "mode": 420
     },
     {
@@ -1981,8 +1981,8 @@
     },
     {
       "path": "packages/wiki/src/index.ts",
-      "sha256": "9e440213fe497cf60fe0bb2ec35789d9a5c2e8e4fabeae45c969fc86c921434b",
-      "bytes": 1462,
+      "sha256": "1ac6114d96d3b935414a0048ff43e7fc317fd9a86db11a242a46793225193c27",
+      "bytes": 1480,
       "mode": 420
     },
     {
@@ -1993,8 +1993,8 @@
     },
     {
       "path": "packages/wiki/src/learning-derivation.ts",
-      "sha256": "144937760ff7969546837d4bdd4b2ff9a83cec3df82c2b4034720ba14afe01cd",
-      "bytes": 8362,
+      "sha256": "96a4605aa6b11d1687229014f17249b93204ca58a3ee5edca9c0a058b79959a8",
+      "bytes": 9651,
       "mode": 420
     },
     {
@@ -2041,8 +2041,8 @@
     },
     {
       "path": "packages/wiki/test/learning-derivation.test.ts",
-      "sha256": "42d2c8e71ee1a26912fcfa566ea5de6eae8c20f57ac04a74cfb692b3a60c055c",
-      "bytes": 7223,
+      "sha256": "d19b616e9ad2c488c94f6e0dbd7e7664fa6f36e42c3500f772bf073e50e61cb5",
+      "bytes": 10848,
       "mode": 420
     },
     {
@@ -2347,8 +2347,8 @@
     },
     {
       "path": "services/answering/src/learning-reconciler.ts",
-      "sha256": "34848c2706009b4dee2fdaf7dd4004d2d1eed3cb39d819feafa3101a1d2baee6",
-      "bytes": 8132,
+      "sha256": "e1b213105fc4a39d6597eae3bedcb3b2d2f49d260232034f8bbe6c1d28c526f2",
+      "bytes": 10538,
       "mode": 420
     },
     {
@@ -2425,8 +2425,8 @@
     },
     {
       "path": "services/answering/src/spine-answer.ts",
-      "sha256": "2aee30469cc07599b5fd5bee7b999e185617eb2967bf8351145760dc695777f8",
-      "bytes": 4602,
+      "sha256": "74010ea426f4cd9fc188b08d3da90b803029331bf4a9cc56c39ddb077ed2f773",
+      "bytes": 6664,
       "mode": 420
     },
     {
@@ -2587,8 +2587,8 @@
     },
     {
       "path": "services/answering/test/learning-reconciler.test.ts",
-      "sha256": "5a65db802284fe905985167460281bc8da81869f48ccdd9a792adcd0b998fd8d",
-      "bytes": 5305,
+      "sha256": "ff9dd128d51563e581e9e55f49def7f474dccea7312caf08defbf03220c906f4",
+      "bytes": 7081,
       "mode": 420
     },
     {
@@ -2671,8 +2671,8 @@
     },
     {
       "path": "services/answering/test/spine-answer.test.ts",
-      "sha256": "a8f5a7eff36916129ba02274c06701077d99686c0cc0329b40be45903da1df9d",
-      "bytes": 1335,
+      "sha256": "43b3258f37537e50d45095721a800b9905cd260cb6773f997bc94a77b22b7568",
+      "bytes": 3201,
       "mode": 420
     },
     {

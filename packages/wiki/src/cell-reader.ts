@@ -1,6 +1,8 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
+import { readCellDeclarations, type CellDeclaration } from './declarations.js'
+
 /**
  * Reads a whole cell so a question can be answered from it in one pass.
  *
@@ -79,6 +81,11 @@ export class WikiCellReader {
       else articles.push(article)
     }
     return { cell, ...(index ? { index } : {}), articles }
+  }
+
+  /** What each cell declares about itself, including the names a shared lesson must never carry. */
+  async declarations(): Promise<Map<string, CellDeclaration>> {
+    return readCellDeclarations(this.root)
   }
 
   /** Spine articles, which belong to no single cell. */

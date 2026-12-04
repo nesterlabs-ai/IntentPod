@@ -44,6 +44,12 @@ jobs, graph views and curation use the coordinator and PostgreSQL.
   to shared words, then to partial matches presented only as possibly related. A
   reason is detected from explicit causal wording in a cited passage. Reuse
   recommendations against a new brief are not implemented yet.
+- Company lessons in the knowledge-base spine are written as the concept only.
+  The projects that reported a lesson, and their evidence, stay in a record
+  inside each project. Lessons are refused if they name a client, person,
+  project, product or repository, include a link or address, or copy a run of
+  words from the project, and are checked again when served. Nothing derives
+  spine lessons automatically yet, and delivery projects do not feed the spine.
 - Claude through an Anthropic API key is covered by recorded-response tests only.
   Live Claude inference for NesterAI and for Sarah through Hermes has not been
   verified in a running installation. Claude subscriptions are not supported.

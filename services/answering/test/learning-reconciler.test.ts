@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  applyReconciliations, reconcileLearnings, renderLearning,
+  applyReconciliations, learningArticles, reconcileLearnings, renderLearning, renderLearningRecord,
   type Learning, type LearningCandidate
 } from '../src/learning-reconciler.js'
 
@@ -106,13 +106,44 @@ describe('renderLearning', () => {
     expect(renderLearning(learning({ confidence: 'contested' }))).toContain('nobody has named yet')
   })
 
-  it('carries every reporting cell and its quote', () => {
+  it('states the concept without naming where it was learned', () => {
+    // Which project reported a lesson, and what it said, identifies the use case
+    // as surely as a client name. Everyone at the company reads this article.
     const rendered = renderLearning(learning({
-      confidence: 'proven', learnedIn: ['VOICE1', 'VOICE2'], evidence: [evidence('VOICE1'), evidence('VOICE2')]
+      confidence: 'proven', learnedIn: ['VOICE1', 'VOICE2'],
+      evidence: [evidence('VOICE1', '2026-07-02T00:00:00.000Z'), evidence('VOICE2')]
     }))
 
-    expect(rendered).toContain('learned_in: VOICE1, VOICE2')
-    expect(rendered).toContain('**VOICE2**')
+    expect(rendered).toContain('reported_by_projects: 2')
+    expect(rendered).toContain('first_learned: 2026-07-02')
+    expect(rendered).toContain('Latency dropped after switching.')
+    for (const hidden of ['VOICE1', 'VOICE2', 'learned_in', 'Reported by', 'meetings/2026-09-04-retro.md', 'latency halved']) expect(rendered).not.toContain(hidden)
     expect(rendered).not.toContain('Provisional')
+  })
+})
+
+describe('renderLearningRecord', () => {
+  it('keeps only its own project\'s evidence, inside that project', () => {
+    const shared = learning({
+      confidence: 'proven', learnedIn: ['VOICE1', 'VOICE2'],
+      evidence: [evidence('VOICE1'), { ...evidence('VOICE2'), quote: 'the second clinic saw the same drop' }]
+    })
+    const record = renderLearningRecord(shared, 'VOICE1')
+
+    expect(record).toContain('type: learning-record')
+    expect(record).toContain('spine_learning: voice/pipecat-for-voice')
+    expect(record).toContain('we moved off it, latency halved')
+    expect(record).not.toContain('the second clinic')
+    expect(record).not.toContain('VOICE2')
+  })
+
+  it('publishes one spine article and one record per reporting cell', () => {
+    const { spine, records } = learningArticles(learning({ learnedIn: ['VOICE1', 'VOICE2'], evidence: [evidence('VOICE1'), evidence('VOICE2')] }))
+
+    expect(spine).toMatchObject({ path: 'learnings/voice/pipecat-for-voice.md', scope: 'spine' })
+    expect(records.map(({ cell, article }) => [cell, article.path, article.scope])).toEqual([
+      ['VOICE1', 'learnings/pipecat-for-voice.md', 'cell'], ['VOICE2', 'learnings/pipecat-for-voice.md', 'cell']
+    ])
+    expect(records[1]!.article.body).not.toContain('VOICE1')
   })
 })

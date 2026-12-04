@@ -23,7 +23,7 @@ const learning = (over: Record<string, unknown> = {}) => JSON.stringify({
   learnings: [{
     slug: 'pipecat-for-transport', title: 'Pipecat for real-time transport',
     lesson: 'Use pipecat for real-time transport rather than building websocket plumbing.',
-    domain: 'voice', outcome: 'Latency measured 900ms before and 400ms after the switch.', ...over
+    domain: 'voice', outcome: 'Latency fell from 900ms to 400ms after the switch.', ...over
   }]
 })
 
@@ -33,7 +33,7 @@ describe('deriveLearnings', () => {
     root = await mkdtemp(join(tmpdir(), 'kb-'))
     await mkdir(join(root, '_spine'), { recursive: true })
     await writeFile(join(root, '_spine/cells.yaml'),
-      ['VOICE1:', '  name: Clinic Voice', '  client: Acme Health', '  industry: healthcare', '  tech: voice'].join('\n'))
+      ['VOICE1:', '  name: Clinic Voice', '  client: Acme Health', '  industry: healthcare', '  tech: voice', '  repositories: acme/triage-line'].join('\n'))
   })
 
   it('accepts a lesson whose outcome the cell actually records', async () => {
@@ -76,6 +76,44 @@ describe('deriveLearnings', () => {
     expect(result.rejected[0]!.reason).toContain('cell')
   })
 
+  it('refuses a lesson that copies the project verbatim, without repeating the copied words', async () => {
+    // A copied sentence carries the use case with it, whatever names it avoids.
+    const copied = learning({ outcome: 'Latency measured 900ms before and 400ms after the switch.' })
+    const result = await deriveLearnings(root, 'VOICE1', reader(cell()), model(copied))
+
+    expect(result.accepted).toEqual([])
+    expect(result.rejected[0]!.reason).toBe('copies the project verbatim')
+  })
+
+  it('refuses a lesson naming the project, its repository or a link', async () => {
+    for (const over of [
+      { lesson: 'The Clinic Voice rollout showed pipecat beats hand-built websocket plumbing.' },
+      { lesson: 'Keep transport out of triage-line and use pipecat instead of websockets.' },
+      { lesson: 'Use pipecat for transport, as documented at https://intranet.example.com/voice.' },
+      { lesson: 'Use pipecat for transport; ask ops@example.com for the latency dashboards.' }
+    ]) {
+      const result = await deriveLearnings(root, 'VOICE1', reader(cell()), model(learning(over)))
+      expect(result.accepted).toEqual([])
+    }
+  })
+
+  it('checks the slug and the replaced approach, which are shown too', async () => {
+    const slug = await deriveLearnings(root, 'VOICE1', reader(cell()), model(learning({ slug: 'acme-transport' })))
+    const contradicts = await deriveLearnings(root, 'VOICE1', reader(cell()), model(learning({ contradicts: 'The websocket layer Jordan built' })))
+
+    expect(slug.rejected[0]!.reason).toContain('client')
+    expect(contradicts.rejected[0]!.reason).toContain('person')
+  })
+
+  it('does not ground a lesson in the cell\'s own record of lessons', async () => {
+    // The record is this pass's output. Reading it back would let a lesson prove itself.
+    const records: WikiCell = { cell: 'VOICE1', articles: [{
+      path: 'VOICE1/learnings/pipecat-for-transport.md', title: 'Pipecat for real-time transport', fields: { type: 'learning-record' },
+      body: 'Latency fell from 900ms to 400ms after the switch.'
+    }] }
+    expect(await deriveLearnings(root, 'VOICE1', reader(records), model(learning()))).toEqual({ cell: 'VOICE1', accepted: [], rejected: [] })
+  })
+
   it('refuses a domain outside the vocabulary', async () => {
     const result = await deriveLearnings(root, 'VOICE1', reader(cell()), model(learning({ domain: 'telephony' })))
 
@@ -115,6 +153,26 @@ describe('findIdentifyingLeaks', () => {
 
   it('does not trip on a substring of an unrelated word', () => {
     expect(findIdentifyingLeaks('The accuracy improved.', terms)).toEqual([])
+  })
+
+  it('matches a project name as a whole phrase, so its ordinary words stay usable', () => {
+    const named = { ...terms, projects: ['Clinic Voice'] }
+
+    expect(findIdentifyingLeaks('Stream voice responses early.', named)).toEqual([])
+    expect(findIdentifyingLeaks('The clinic voice pilot streamed early.', named).map(({ kind }) => kind)).toEqual(['project'])
+  })
+
+  it('catches links and addresses but not tool names that look like domains', () => {
+    expect(findIdentifyingLeaks('See www.intake-forms.com for the template.', terms).map(({ kind }) => kind)).toEqual(['link'])
+    expect(findIdentifyingLeaks('Mail sam.r@mailhost.example for access.', { ...terms, people: [] }).map(({ kind }) => kind)).toEqual(['contact'])
+    expect(findIdentifyingLeaks('Prefer socket.io or pipecat.ai over raw websockets.', terms)).toEqual([])
+  })
+
+  it('catches a run of words copied from the project, and allows a paraphrase', () => {
+    const sources = ['We scanned supplier invoices with the cloud OCR service because tables kept breaking in Tesseract.']
+
+    expect(findIdentifyingLeaks('Scanned supplier invoices with the cloud OCR service because tables kept breaking.', { ...terms, sources }).map(({ kind }) => kind)).toEqual(['quote'])
+    expect(findIdentifyingLeaks('Cloud OCR handled tables that Tesseract misread.', { ...terms, sources })).toEqual([])
   })
 })
 

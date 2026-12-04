@@ -29,6 +29,11 @@ export interface CellDeclaration {
    * already known rather than restate it. Absent for internal work.
    */
   client?: string
+  /**
+   * Repositories the work lives in, e.g. "acme/invoice-import". Never shown;
+   * held so a lesson derived from the cell cannot name one.
+   */
+  repositories?: string[]
 }
 
 const DECLARATIONS = '_spine/cells.yaml'
@@ -59,6 +64,7 @@ export function parseDeclarations(text: string): Map<string, CellDeclaration> {
       .map((term) => term.trim().replace(/^["']|["']$/g, '').toLowerCase()).filter((term) => term !== '')
     if (key === 'name') entry.name = value!.trim().replace(/^["']|["']$/g, '')
     if (key === 'client') entry.client = value!.trim().replace(/^["']|["']$/g, '')
+    if (key === 'repositories') entry.repositories = list
     // Unrecognised terms are dropped here too, so the declaration cannot invent
     // a domain that no question will ever match.
     if (key === 'industry') entry.industry = list.filter(isIndustry)

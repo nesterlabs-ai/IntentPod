@@ -1,4 +1,4 @@
-import { buildCellRegistry, renderRegistry, selectCells, type Industry, type Technology, type WikiCellReader } from '@nester/wiki'
+import { buildCellRegistry, findIdentifyingLeaks, renderRegistry, selectCells, type Industry, type Technology, type WikiCellReader } from '@nester/wiki'
 import type { KnowledgeEvidence } from '@nester/knowledge'
 
 import { resolveSpineQuestion, type SpineQuestion } from './spine-questions.js'
@@ -31,6 +31,20 @@ export interface SpineAnswerer {
   answer(question: string): Promise<SpineAnswer | undefined>
   /** Deidentified, reviewed organisational lessons available to any resolved employee. */
   learningEvidence(filter?: { industry?: Industry; technology?: Technology }): Promise<Array<KnowledgeEvidence & { title: string; text: string }>>
+}
+
+/** Sections of a spine learning that state the concept. Anything else, such as who reported it, is not served. */
+const PUBLIC_SECTIONS = new Set(['what happened'])
+
+/**
+ * The part of a learning everyone may read: the lesson, its confidence note and
+ * what happened. Earlier renderings listed each reporting project with a quote
+ * under "Reported by"; that section, and any other, is dropped here.
+ */
+export function publicLearningBody(body: string): string {
+  const [preamble = '', ...sections] = body.split(/^## /mu)
+  const kept = sections.filter((section) => PUBLIC_SECTIONS.has((section.split('\n')[0] ?? '').trim().toLowerCase()))
+  return [preamble.trimEnd(), ...kept.map((section) => `## ${section.trimEnd()}`)].filter((part) => part !== '').join('\n\n')
 }
 
 function describe(spine: SpineQuestion): string {
@@ -72,13 +86,28 @@ export function createSpineAnswerer(reader: WikiCellReader): SpineAnswerer {
       const wanted = new Set<string>()
       if (filter.industry) wanted.add(filter.industry)
       if (filter.technology) wanted.add(filter.technology)
+      const declared = [...(await reader.declarations()).entries()]
+      // Whole names only. Derivation already refused a lesson using any word of
+      // its own client's name; applying that to every client here would drop
+      // every lesson that says "health" because one client is called Acme Health.
+      const terms = {
+        clients: [], people: [], cells: [],
+        projects: declared.flatMap(([cell, item]) => [...(item.client ? [item.client] : []), ...(item.name !== cell ? [item.name] : [])]),
+        repositories: declared.flatMap(([, item]) => item.repositories ?? [])
+      }
+      // Project codes are matched exactly as written, so a WEB project does not hide every lesson about the web.
+      const codes = declared.map(([cell]) => new RegExp(`(?<![\\p{L}\\p{N}])${cell.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}])`, 'u'))
       return (await reader.spine())
         .filter(({ fields, path }) => (fields.type === 'learning' || path.includes('/learnings/'))
           && fields.status !== 'superseded'
           && (wanted.size === 0 || wanted.has(fields.domain ?? '')))
+        .map((article) => ({ article, text: `${article.title}\n\n${publicLearningBody(article.body)}`.trim().slice(0, 4_000) }))
+        // Checked again as it is served, against every project's declared names:
+        // a lesson written before the check existed, or edited by hand, must not
+        // reach a reader who cannot open the project it names.
+        .filter(({ text }) => findIdentifyingLeaks(text, terms).length === 0 && !codes.some((code) => code.test(text)))
         .slice(0, 8)
-        .map((article) => {
-          const text = `${article.title}\n\n${article.body}`.trim().slice(0, 4_000)
+        .map(({ article, text }) => {
           const date = article.fields.first_learned
           return {
             evidenceId: `wiki:${article.path}`, sourceId: `wiki:${article.path}`,
