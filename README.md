@@ -30,7 +30,7 @@
   <a href="#set-up-attendee">Attendee</a> ·
   <a href="#connect-a-board-through-mcp">MCP boards</a> ·
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="#get-help-and-contribute">Get help and contribute</a>
 </p>
 
 ## Choose what you need
@@ -73,6 +73,19 @@ For a shared Linux installation, open the private setup console through an SSH t
    A local folder import copies the current files. Choose Git to keep the repository history.
 3. In **Members**, invite people to their project or shared knowledge base. For development, use **Projects → Team and approval settings** to assign approvers and independent reviewers.
 4. Connect the sources, recorder, and external boards your team uses. The setup console saves your progress. Team members use their invitation to open the member portal.
+
+### Make the assistant your own
+
+NesterAI is only the default name of the coordinating assistant. To give it your
+own name, open **AI accounts → Your assistant** in setup, enter a name and choose
+**Save name**. The assistant uses the new name in the
+setup console, in Telegram and when it introduces itself in replies. A Telegram
+bot's profile name and @username are set separately in BotFather.
+
+You also choose the model it runs on, the boards, sources and coding runtime it
+works with, and who can approve its work. IntentPod is self-hosted and
+MIT-licensed, so you can adapt its prompts, skills and workflows and run it as
+your team's own agent.
 
 ### Connect documents and wikis
 
@@ -164,6 +177,25 @@ Docker or a local development environment.
 
 For a remote Linux server, follow [self-hosting](docs/SELF-HOSTING.md) to forward
 the private setup port over SSH and configure public member access separately.
+
+## Get help and contribute
+
+Install IntentPod, run a real project through it, and tell us what worked and
+what didn't. Each test run helps us find gaps before more teams depend on it.
+
+- **Report a bug or request a feature.** [Open a GitHub issue](https://github.com/nesterlabs-ai/IntentPod/issues/new)
+  for each bug or request, so it can be tracked and discussed in the open. For a
+  bug, include your environment, the smallest steps that reproduce it, and what
+  you expected to happen. For a feature, describe the workflow it would improve.
+- **Get help with setup or discuss a new feature.** Email
+  [kunal@nesterlabs.com](mailto:kunal@nesterlabs.com) if setup is not working
+  for you or you want to talk through a larger request.
+- **Contribute.** Fixes, documentation, connectors and tests are welcome. Browse
+  [open issues](https://github.com/nesterlabs-ai/IntentPod/issues) and read the
+  [contributing guide](CONTRIBUTING.md) before opening a pull request.
+
+Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md),
+not in a public issue.
 
 ## Learn more
 
