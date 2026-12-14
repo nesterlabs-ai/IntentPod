@@ -51,7 +51,13 @@ jobs:
       - name: Force a cold TypeScript build
         run: npm run build -- --force
       - name: Test workspace behavior and durable state
-        run: npm test
+        run: npm test -- --reporter=default --reporter=json --outputFile.json=.data/test-results/workspace.json
+      - name: Require every workspace test to run, including the PostgreSQL suites
+        run: node scripts/check-test-skips.mjs .data/test-results/workspace.json
+      - name: Check documentation links
+        run: npm run test:docs
+      - name: Evaluate meeting summaries and grounded answers offline
+        run: npm run evaluate
       - name: Exercise V3 approvals, memory, budgets and change impact over PostgreSQL and HTTP
         run: |
           node scripts/evaluate-v3.mjs
@@ -141,3 +147,19 @@ jobs:
         run: node scripts/evaluate-isolation.mjs --build
       - name: Exercise actual Hermes runtime limits, review and recovery on Linux
         run: docker run --rm --entrypoint python3 nesterai-isolated-worker:local /opt/nesterai-hermes/tests/run_tests.py --hermes-command '["hermes"]'
+
+  # The only check branch protection needs. It fails when any job failed, was
+  # cancelled or was skipped, so adding a job never leaves it unrequired.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [verify, isolated-execution]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'length > 0 and all(.[]; .result == "success")' > /dev/null

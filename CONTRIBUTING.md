@@ -33,8 +33,8 @@ npm test
 Run the checks affected by your change. `npm run verify:readiness` performs the
 complete local release rehearsal; [testing](docs/TESTING.md) explains its evidence
 and the separate real-account pilot. Default workspace runs skip storage checks
-when no disposable test database is configured; the readiness command supplies
-all database settings and refuses skipped database cases.
+when no disposable test database is configured; the readiness command and CI supply
+all database settings and refuse skipped database cases.
 
 Use TypeScript ESM and project references. Shared libraries belong in `packages/`;
 backend processes belong in `services/`, and setup/member/model applications in `apps/`.
