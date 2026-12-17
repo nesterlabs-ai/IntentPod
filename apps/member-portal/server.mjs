@@ -203,6 +203,23 @@ export async function startMemberServer(options={}){
           json(response,200,await flow[action[2]](member,action[1],...(action[2]==='check'?[body]:[])));return
         }
         if(path==='/api/member/transcripts/extract'){const project=await clients.requireProject(member,body.projectId);if(typeof body.filename!=='string'||!/\.docx$/i.test(body.filename)||typeof body.base64!=='string')throw new MemberError('invalid_docx','Choose a Word .docx archive.');const bytes=Buffer.from(body.base64,'base64');if(bytes.length>2*1024*1024||bytes.toString('base64')!==body.base64)throw new MemberError('invalid_docx','Provide a bounded Word archive.');let transcript;try{const {textFromDocx}=await import('../../packages/transcript/dist/src/docx.js');transcript=textFromDocx(bytes);if(Buffer.byteLength(transcript)>256*1024||transcript.length>120000)throw new Error('too large')}catch{throw new MemberError('invalid_docx','The Word archive could not be safely extracted into a supported transcript.');}await clients.requireProject(member,project.id);await authorizeSession(identity);json(response,200,{transcript});return}
+        const lessonCheck = /^\/api\/member\/projects\/([^/]+)\/tasks\/([^/]+)\/lesson-check$/.exec(path)
+        if (lessonCheck && request.method === 'POST') {
+          if (!enabled.includes('development')) throw new MemberError('capability_disabled','Enable development to review tasks.',403)
+          const project = await clients.requireProject(member,decodeURIComponent(lessonCheck[1]))
+          const actorId = 'member:'+member.email
+          if (!project.approverIds?.includes(actorId)) throw new MemberError('not_authorized','A scope approver can add this check.',403)
+          const task = encodeURIComponent(decodeURIComponent(lessonCheck[2]))
+          if (typeof body.criterion !== 'string' || !body.criterion.trim() || body.criterion.length > 4000 || body.criterion.includes('\0'))
+            throw new MemberError('invalid_input','Enter one acceptance check of up to 4,000 characters.')
+          const result = await clients.coordinator(`/v1/projects/${encodeURIComponent(project.id)}/tasks/${task}/lesson-check`,
+            {actorId,digest:text(body.digest,'Suggestion',64),criterion:body.criterion.trim()},
+            {authorize:()=>authorizeSession(identity)})
+          await clients.requireProject(member,project.id)
+          await authorizeSession(identity)
+          json(response,200,result)
+          return
+        }
         const reviewedStart = /^\/api\/member\/projects\/([^/]+)\/(plans|tasks)\/([^/]+)\/start$/.exec(path)
         if (reviewedStart && request.method === 'POST') {
           if (!enabled.includes('development')) throw new MemberError('capability_disabled','Enable development to start project work.',403)

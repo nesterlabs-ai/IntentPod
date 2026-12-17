@@ -798,3 +798,13 @@ a.kn-suggestion { text-decoration:none; display:inline-flex; align-items:center;
 .sidebar nav a .nav-dot { margin-left:auto; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--accent, #2457d6); color:#fff; font-size:11px; font-weight:600; line-height:18px; text-align:center; }
 .chat-update { font-weight:var(--weight-semibold, 600); }
 .kn-msg.notice-msg .kn-bubble { border-left:3px solid var(--accent, #2457d6); }
+
+/* An optional check sits with the proposed scope, above the approval controls. */
+.lesson-check { margin:16px 0; padding:14px 16px; border-inline-start:3px solid var(--info,#2c6aa0); background:var(--wash,#f6f7f6); overflow-wrap:anywhere; }
+.lesson-check h4,.lesson-check p { margin:6px 0; }
+.lesson-check form { margin-top:12px; }
+.lesson-check textarea { width:100%; resize:vertical; }
+.lesson-check small { color:var(--muted); }
+.lesson-check form div { display:flex; flex-wrap:wrap; gap:8px; }
+.task-card .lesson-hint { color:var(--info,#2c6aa0); font-size:var(--type-caption); font-weight:600; }
+.project-board[data-layout=list] .lesson-hint { grid-column:1/-1; }

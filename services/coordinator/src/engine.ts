@@ -14,6 +14,7 @@ import type { ScopePlanner } from './planner.js'
 import { boundProjectContext, workflowProjectContext, type ProjectContextProvider } from './context.js'
 import { ProjectLifecycle, invalidateWork, type GateDecision } from './lifecycle.js'
 import { CompanyLessons } from './lessons.js'
+import { suggestLesson } from './lesson-review.js'
 import { artifactDigest, emptyLifecycle, gateRequirements, teamPolicy, affectedWork } from '@nester/delivery'
 import type { NativeDecision } from '@nester/communication'
 import type { SourceConnector } from './sources.js'
@@ -286,8 +287,17 @@ export class DeliveryCoordinator {
       tx.state.features[id] = feature
       if (!feature.boardTaskId) tx.enqueue({ id: `board-create:${id}`, kind: 'board.create', payload: { featureId: id, scopeHash: hash } })
       this.enqueueComment(tx, feature, `scope:${hash}`, `Proposed scope ${hash}\nRepository base: ${scope.repositoryRevision}\n${scope.description}\nAcceptance criteria:\n${scope.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}\nSources:\n${scope.sources.map((item) => `- ${item.id}: ${item.url ?? item.source}`).join('\n')}`)
-      if (!plan) this.enqueueMessage(tx, project, feature, `approval-request:${id}:${hash}`, 'approval', `Review proposed work: ${scope.title}\n${scope.description}\nAcceptance criteria:\n${scope.acceptanceCriteria.map((item) => `- ${item}`).join('\n')}\nRepository base: ${scope.repositoryRevision}\nScope: ${hash}`, `approval:${id}:${hash}`, new Date(Date.parse(now) + (this.dependencies.interactionLifetimeMs ?? 86_400_000)).toISOString())
+      if (!plan) this.requestScopeApproval(tx, project, feature)
       return feature
+  }
+
+  private requestScopeApproval(tx: WorkflowTransaction, project: ProjectBinding, feature: FeatureRecord) {
+    const { id, currentScopeHash: hash } = feature
+    const { scope } = currentScope(feature)
+    const expiresAt = new Date(Date.parse(feature.updatedAt) + (this.dependencies.interactionLifetimeMs ?? 86_400_000)).toISOString()
+    this.enqueueMessage(tx, project, feature, `approval-request:${id}:${hash}`, 'approval',
+      `Review proposed work: ${scope.title}\n${scope.description}\nAcceptance criteria:\n${scope.acceptanceCriteria.map(item => '- ' + item).join('\n')}\nRepository base: ${scope.repositoryRevision}\nScope: ${hash}`,
+      `approval:${id}:${hash}`, expiresAt)
   }
 
   async proposeTaskPlan(input:{eventId:string;projectId:string;actorId:string;revision:number;scope:FeatureScope;tasks:PlannedTask[];replaces?:string;buildForProjectDigest?:string}):Promise<TaskPlan>{
@@ -622,6 +632,46 @@ export class DeliveryCoordinator {
       this.enqueueComment(tx, feature, `released:${feature.currentScopeHash}`, `Released revision ${input.evidence.codeRevision} to ${input.evidence.environment}; ${input.evidence.deploymentUrl}. Rollback: ${input.evidence.rollbackReference}.`)
       this.enqueueMessage(tx, project, feature, `release:${feature.id}:${feature.currentScopeHash}`, 'release', `Released ${currentScope(feature).scope.title}: ${input.evidence.codeRevision}\n${input.evidence.deploymentUrl}`)
       return feature
+    })
+  }
+  async addLessonCheck(projectId: string, featureId: string, input: { actorId: string; digest: string; criterion: string }) {
+    const project = projectOf(await this.store.read(), projectId)
+    await this.authorized(project, input.actorId, 'approve')
+    requiredText(input.digest, 'suggestion digest', 64)
+    const criterion = requiredText(input.criterion, 'acceptance check', 4000)
+    if (criterion.includes('\0')) throw new DeliveryError('invalid_input', 'Remove the null character from this acceptance check.', 400)
+    const feature = await this.getFeature(featureId)
+    if (feature.projectId !== projectId) throw new DeliveryError('feature_not_found', 'Choose a task in this project.', 404)
+    await this.assertBoardCurrent(feature, project)
+    await this.authorized(project, input.actorId, 'approve')
+    const request = { projectId, featureId, actorId: input.actorId, digest: input.digest, criterion }
+    const now = this.now()
+    return this.store.transaction(tx => {
+      if (digest(projectOf(tx.state, projectId)) !== digest(project)) throw new DeliveryError('policy_changed', 'Refresh the project and review again.', 409)
+      return receipt(tx, 'lesson-check:' + digest(request), request, now, () => {
+        const work = featureOf(tx.state, featureId)
+        const suggestion = suggestLesson(tx.state, project, work, input.actorId)
+        if (!suggestion || suggestion.digest !== input.digest) throw new DeliveryError('lesson_changed', 'The task or lesson changed. Refresh the board and review again.', 409)
+        const previous = currentScope(work).scope
+        if (previous.acceptanceCriteria.includes(criterion)) throw new DeliveryError('duplicate_check', 'This check is already in the proposal. Edit it or skip the suggestion.', 400)
+        const scope = validateScope({ ...previous, acceptanceCriteria: [...previous.acceptanceCriteria, criterion] })
+        const hash = scopeHash(scope)
+        const plan = work.plan && tx.state.taskPlans?.[work.plan.id]
+        if (plan) {
+          plan.tasks.find(ref => ref.id === work.id)!.scopeHash = hash
+          plan.revision++
+        }
+        work.scopes.push({ revision: work.scopes.length + 1, hash, scope, createdAt: now })
+        work.currentScopeHash = hash
+        work.updatedAt = now
+        const life = tx.state.lifecycle ??= emptyLifecycle()
+        const uses = life.lessonUses ??= {}
+        uses[featureId] = { lessonId: suggestion.id, lessonRevision: digest(life.companyLessons![suggestion.id]),
+          scopeHash: hash, criterion, actorId: input.actorId, addedAt: now }
+        this.enqueueComment(tx, work, 'scope:' + hash, `Proposed additional acceptance check for scope ${hash}\n${criterion}\nAwaiting approval.`)
+        if (!plan) this.requestScopeApproval(tx, project, work)
+        return { featureId, scopeHash: hash, revision: work.scopes.length }
+      })
     })
   }
   async changeScope(featureId: string, input: { actorId: string; eventId: string; scope: FeatureScope }): Promise<FeatureRecord> {
