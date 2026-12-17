@@ -74,6 +74,32 @@ function planSummary(tasks,workspace){
   return `<details class="advanced"><summary>${h(group[0].plan.title)} · ${finished}/${group.length} tasks accepted</summary><ul>${group.map(task=>`<li>${h(task.plan.phase)} · ${open(task.id,label(task))} · ${h(taskStatus(task,workspace))}</li>`).join('')}</ul></details>`
  }).join('')
 }
+function lessonCheck(model, task) {
+ if(model.customer)return ''
+ const lessons=model.workspace?.lessons
+ const use=lessons?.uses.find(entry=>entry.featureId===task.id && entry.scopeHash===task.currentScopeHash)
+ if(use){
+  const verified=use.verified
+  return `<aside class="lesson-check"><strong>Check from a company lesson</strong>
+   <p>${h(use.criterion)}</p><small>Added by ${h(use.actorId.replace(/^member:/,''))} · ${time(use.addedAt)}</small>
+   ${verified?`<p>Independently verified by ${h(verified.actorId.replace(/^member:/,''))} on <code>${h(verified.codeRevision)}</code></p><p>${h(verified.evidence)}</p>`:'<p>Awaiting independent verification</p>'}</aside>`
+ }
+ const item=lessons?.suggestions.find(entry=>entry.featureId===task.id && entry.scopeHash===task.currentScopeHash)
+ if(!item)return ''
+ const draft=model.workspaceDrafts?.['lesson:'+item.digest]
+ if(draft?.skipped)return `<button type="button" class="button ghost" data-restore-lesson="${h(item.digest)}">Show skipped suggestion</button>`
+ return `<aside class="lesson-check">
+   <small>Company lesson · Reported by ${item.projectCount} project${item.projectCount===1?'':'s'}</small>
+   <h4>${h(item.title)}</h4><p>${h(item.lesson)}</p>
+   <p><strong>What happened</strong> ${h(item.outcome)}</p>
+   <form data-lesson-check="${h(item.digest)}" data-feature="${h(task.id)}" data-project="${h(model.selectedProjectId)}">
+    <label>Suggested acceptance check<textarea name="criterion" rows="3" maxlength="4000" required>${h(draft?.criterion??('Verify the following with a regression test. '+item.lesson))}</textarea></label>
+    <small>Edit the check for this project or skip it. Adding it creates a new proposal for review.</small>
+    <div><button class="button" type="submit" ${model.busy?'disabled':''}>Add acceptance check</button>
+    <button class="button ghost" type="button" data-skip-lesson>Skip</button></div>
+   </form></aside>`
+}
+
 export function renderTaskDetail(model,task,decisions,orderedIds=[]){
  const current=scope(task),workspace=model.workspace??{},runs=(workspace.runs??[]).filter(run=>run.featureId===task.id).sort((a,b)=>b.generation-a.generation),comments=(workspace.comments??[]).filter(comment=>comment.featureId===task.id)
  const phase=task.plan?.phase ?? workspace.tasks?.find(item=>item.id===task.id)?.phase
@@ -103,6 +129,7 @@ export function renderTaskDetail(model,task,decisions,orderedIds=[]){
    ${current?.acceptanceCriteria?.length?`<h3>Acceptance criteria</h3><ul class="task-checks">${current.acceptanceCriteria.map(item=>`<li>${h(item)}</li>`).join('')}</ul>`:''}
    ${current?.dependencies?.length?`<h3>Prerequisite tasks</h3><ul>${current.dependencies.map(id=>{const dep=model.features.find(f=>f.id===id);return dep?`<li>${open(id,label(dep))} · ${h(dep.state.replaceAll('_',' '))}</li>`:''}).join('')}</ul>`:''}
    ${(current?.artifacts??[]).map(item=>`<details class="advanced"><summary>${h(item.kind)} proposal · ${h(item.title)}</summary><p class="preserve-lines">${h(item.content)}</p><small>Author ${h(item.authorId)} · revision ${h(item.revision)}</small></details>`).join('')}
+   ${lessonCheck(model,task)}
    ${actions}
   </section>
   <section class="task-pane" role="tabpanel" tabindex="0" id="task-panel-discussion" aria-labelledby="task-tab-discussion" hidden>
@@ -149,6 +176,7 @@ export function renderWorkspace(model,decisions,page='board',{picker='',planRevi
  const commentCounts=new Map()
  for(const comment of workspace.comments??[])commentCounts.set(comment.featureId,(commentCounts.get(comment.featureId)??0)+1)
  const workers=new Map((workspace.runs??[]).filter(run=>run.active).map(run=>[run.featureId,run]))
+ const suggested=new Map(workspace.lessons?.suggestions.filter(item=>!model.workspaceDrafts?.['lesson:'+item.digest]?.skipped).map(item=>[item.featureId,item.scopeHash]))
  const orderedIds=[]
  const columns=states.map(([title,group],index)=>{
   const rows=visible.filter(task=>group.includes(queuedTask(task,workspace)==='Queued for Sarah'?'ready':task.state))
@@ -165,7 +193,8 @@ export function renderWorkspace(model,decisions,page='board',{picker='',planRevi
    const body=layout==='board'?boardCardBody(task,record,{phase,identity,status,statusText,worker:workers.get(task.id),comments:commentCounts.get(task.id)}):
     `<span class="issue-identity">${identity}</span><strong>${h(label(task))}</strong>
      <span class="card-meta"><span class="task-state" title="${h(status)}">${h(statusText)}</span>${phase?`<span class="card-phase">${h(phase)}</span>`:''}</span>`
-   return `<button type="button" class="task-card" data-open-task="${h(task.id)}" aria-pressed="${task.id===selected?.id}" title="${h(label(task))}">${body}</button>`
+   const hint=task.currentScopeHash && suggested.get(task.id)===task.currentScopeHash
+   return `<button type="button" class="task-card" data-open-task="${h(task.id)}" aria-pressed="${task.id===selected?.id}" title="${h(label(task))}">${body}${hint?'<span class="lesson-hint">Suggested check</span>':''}</button>`
   }).join('')
   return `<section class="board-column lane-${index}" aria-label="${title}"><div class="board-column-heading"><h3>${title}</h3><span aria-label="${rows.length} tasks">${rows.length}</span></div>${cards||`<p class="board-empty">${filter?'No matches':'No tasks yet'}</p>`}</section>`
  }).join('')

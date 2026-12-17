@@ -199,6 +199,13 @@ export function createCoordinatorService(config: CoordinatorServiceConfig): Serv
       }
       if (request.method !== 'POST') { send(response, 404, { code: 'not_found' }); return }
       const body = await readBody(request, config.maxBodyBytes ?? 512_000)
+      const lessonCheck = /^\/v1\/projects\/([^/]+)\/tasks\/([^/]+)\/lesson-check$/.exec(url.pathname)
+      if (lessonCheck) {
+        const result = await coordinator.addLessonCheck(decodeURIComponent(lessonCheck[1]), decodeURIComponent(lessonCheck[2]),
+          { actorId: body.actorId, digest: body.digest, criterion: body.criterion })
+        send(response, 200, result)
+        return
+      }
       const reviewedStart = /^\/v1\/projects\/([^/]+)\/(plans|tasks)\/([^/]+)\/start$/.exec(url.pathname)
       if (reviewedStart) {
         if (typeof body.digest !== 'string' || !/^[a-f0-9]{64}$/.test(body.digest) || typeof body.actorId !== 'string')

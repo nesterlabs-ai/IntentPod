@@ -80,3 +80,54 @@ test('a lost workspace response retains the reviewed text and reuses its identit
  assert.equal(controller.getState().workspaceDrafts['comment:task:scope'].values.body,'Reviewed context');await controller.refresh();await controller.submitWorkspace('comment',{body:'Reviewed context'},{featureId:'task',scopeHash:'scope'})
  assert.equal(sent.length,2);assert.equal(sent[0].eventId,sent[1].eventId);assert.equal(counter,1);assert.deepEqual(controller.getState().workspaceDrafts,{})
 })
+
+test('a suggested check is editable and escaped and its verification belongs to the current scope',()=>{
+ const task={id:'task1',state:'awaiting_approval',currentScopeHash:'scope',scopes:[{hash:'scope',revision:1,scope:{title:'Invoice totals',acceptanceCriteria:['Total matches']}}]}
+ const item={featureId:'task1',scopeHash:'scope',projectCount:2,title:'Read tables',lesson:'Preserve rows </textarea><script>',outcome:'Missing totals',digest:'reviewed'}
+ const lessons={suggestions:[item],uses:[]}
+ const render=()=>renderWorkspace({...createMemberState(),selectedProjectId:'billing',selectedTaskId:task.id,features:[task],workspace:{lessons}},()=>'')
+ const html=render()
+ assert.match(html,/Suggested check/)
+ assert.match(html,/Reported by 2 projects/)
+ assert.match(html,/data-lesson-check="reviewed"/)
+ assert.match(html,/name="criterion"[^>]*>[^<]*Preserve rows &lt;/)
+ assert.doesNotMatch(html,/<script>/)
+ lessons.suggestions=[]
+ lessons.uses=[{...item,actorId:'owner',criterion:'Check every row'}]
+ assert.match(render(),/Awaiting independent verification/)
+ lessons.uses[0].verified={codeRevision:'abc123',actorId:'reviewer',evidence:'All <rows> verified'}
+ assert.match(render(),/Independently verified by reviewer on <code>abc123<\/code>[^]*All &lt;rows&gt; verified/)
+ task.currentScopeHash='new'
+ assert.doesNotMatch(render(),/abc123|Check every row/)
+})
+
+test('a skipped lesson can be restored and retrying a lost response keeps the exact edited check',async()=>{
+ const {createMemberController}=await import('../public/app.js')
+ const task={id:'rows',state:'awaiting_approval',currentScopeHash:'v1',scopes:[{hash:'v1',scope:{title:'Invoice totals'}}]}
+ const item={featureId:task.id,scopeHash:'v1',projectCount:1,title:'Read tables',lesson:'Preserve rows',digest:'reviewed'}
+ const workspace={lessons:{suggestions:[item],uses:[]}}
+ const remote={member:{email:'lead@example.test'},projects:[{id:'billing',capabilities:{read:true}}],access:{status:'connected'}}
+ const initial={...createMemberState(),...remote,features:[task],selectedTaskId:task.id,selectedProjectId:'billing',workspace}
+ const sent=[]
+ const controller=createMemberController({initial,request:async(path,options)=>{
+  if(path==='/state')return remote
+  if(path==='/projects/billing/features')return {features:[task],workspace}
+  sent.push({path,...options})
+  if(sent.length===1)throw new Error('response lost')
+  return {revision:2}
+ }})
+ const render=()=>renderWorkspace(controller.getState(),()=>'')
+ const criterion='Compare rows on pages 1 & 2'
+ controller.editLessonCheck(item.digest,criterion,true)
+ assert.match(render(),/Show skipped suggestion/)
+ assert.doesNotMatch(render(),/Suggested check|Add acceptance check/)
+ controller.editLessonCheck(item.digest,criterion,false)
+ const add=()=>controller.addLessonCheck('billing',task.id,item.digest,criterion)
+ await assert.rejects(add(),/response lost/)
+ await controller.refresh()
+ assert.match(render(),/Compare rows on pages 1 &amp; 2/)
+ await add()
+ assert.deepEqual(sent[0],{path:'/projects/billing/tasks/rows/lesson-check',method:'POST',body:{digest:item.digest,criterion}})
+ assert.deepEqual(sent[1],sent[0])
+ assert.deepEqual(controller.getState().workspaceDrafts,{})
+})

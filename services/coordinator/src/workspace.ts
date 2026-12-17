@@ -1,4 +1,5 @@
 import {planStartReview,taskStartReview} from './start-review.js'
+import { lessonReview } from './lesson-review.js'
 import { createHash } from 'node:crypto'
 import { canonicalJson, DeliveryError, emptyLifecycle, gateRequirements, requiredText, teamPolicy, type BoardAdapter, type ExecutionAdapter, type ProjectBinding, type WorkspaceComment } from '@nester/delivery'
 import type { WorkflowStore } from '@nester/workflow-store'
@@ -68,8 +69,10 @@ export class ProjectWorkspace {
       if(work.state==='blocked'&&project.approverIds.includes(actorId))add('blocked',work.lastError??'Review the blocker before continuing')
       return items
     })
-    await this.access(projectId,actorId)
-    return {tasks,runs,roster,attention,planStarts,taskStarts,gateApprovals,comments:Object.values(state.workspaceComments??{}).filter(item=>item.projectId===projectId).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)),canPropose:true,boardProvider:project.board.provider}
+    const lessons = lessonReview(state,project,features,actorId)
+    const current = await this.access(projectId,actorId)
+    if (hash(current) !== hash(project)) throw new DeliveryError('policy_changed','Refresh the board after a project access change.',409)
+    return {tasks,runs,roster,attention,planStarts,taskStarts,gateApprovals,lessons,comments:Object.values(state.workspaceComments??{}).filter(item=>item.projectId===projectId).sort((a,b)=>a.createdAt.localeCompare(b.createdAt)),canPropose:true,boardProvider:project.board.provider}
   }
   async comment(featureId:string,input:{eventId:string;actorId:string;scopeHash:string;body:string}):Promise<WorkspaceComment>{
     requiredText(input.eventId,'eventId',200);requiredText(input.body,'comment',4000)

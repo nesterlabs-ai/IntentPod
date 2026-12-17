@@ -86,6 +86,12 @@ npm run evaluate:members
 npm run evaluate:setup
 ```
 
+The member evaluation includes a two-project example. One project publishes an
+invoice rounding lesson. Another adds a check for fractional cents before
+approving its export. The report in `.data/evidence/member-onboarding.json`
+records both sets of checks and the simulated review evidence. Lesson drafting,
+implementation and review use fixtures.
+
 The member evaluation uses real PostgreSQL, coordinator and portal services with local membership, board, implementation and capture fixtures. The deployment evaluation uses a disposable Docker installation. Neither sends customer Slack messages or claims live Google consent or meeting acceptance. Provider policies are described in [Slack's installation documentation](https://slack.com/help/articles/202035138-Add-apps-to-your-Slack-workspace) and [Google's OAuth documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 
@@ -102,6 +108,26 @@ also reaches that Hermes task; answer structured clarifications through their an
 form. On Telegram, use `/status` and **Add a shared task comment**; review the preview
 before confirming publication to project members. Private brainstorming is not
 published automatically.
+
+### Share and reuse a lesson
+
+1. In **Knowledge and notes → Company lessons**, a scope approver can choose
+   **Allow sharing** if the project permits it. A release approver reviews each
+   draft and chooses **Publish to company**. Only the reviewed wording and
+   project count appear in another project's suggestions.
+2. On the next project's board, open a card marked **Suggested check**. For a
+   multi-task plan, **Review and build** also links to the suggestion. Any
+   project can use a published lesson, including one that keeps its own work private.
+3. As a scope approver, turn the suggestion into a testable requirement. For
+   example, if an invoice importer once dropped rows, ask for a comparison of
+   every row in both scanned and digital invoices. Choose **Add acceptance check**
+   to revise the proposal. **Skip** leaves the requirements unchanged.
+4. Review the revised checks and approve the task or plan. Sarah receives the
+   approved check. An independent reviewer must supply passing evidence for it
+   on the delivered commit. Reopen the card to see the reviewer, commit and evidence.
+
+Stopping sharing removes unsupported lessons from future suggestions. A check
+already added to another project remains part of that project's requirements.
 
 ### From a Telegram brief to a build
 

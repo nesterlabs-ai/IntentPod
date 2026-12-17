@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { DeliveryCoordinator } from '../src/engine.js'
 import { withPodBoard } from '../src/pod-board.js'
 import { InMemoryWorkflowStore, PostgresWorkflowStore, type WorkflowStore } from '@nester/workflow-store'
-import { validateProject, type CommunicationMessage, type FeatureScope, type ExecutionAdapter, type ExecutionStatus, type ProjectBinding } from '@nester/delivery'
+import { emptyLifecycle, validateProject, type CommunicationMessage, type FeatureScope, type ExecutionAdapter, type ExecutionStatus, type ProjectBinding } from '@nester/delivery'
 import { createCoordinatorService } from '../src/service.js'
 import type { AddressInfo } from 'node:net'
 const owner='member:owner@example.test',reviewer='member:reviewer@example.test',writer='member:writer@example.test'
@@ -218,3 +218,81 @@ describe.skipIf(!database)('PostgreSQL workspace restart',()=>{it('retains task/
  const nextStore=new PostgresWorkflowStore(database!,namespace);await nextStore.migrate()
  try{const next=fixture(nextStore);expect(await next.coordinator.workspace.comment(task.id,input)).toEqual(original);expect((await next.coordinator.workspace.view(binding.id,owner)).comments).toHaveLength(1);expect((await next.coordinator.getFeature(task.id)).boardTaskId).toBe('pod:'+task.id)}finally{await nextStore.close()}
 })})
+
+async function lessonPlan(store: WorkflowStore) {
+  const f = fixture(store)
+  f.execution.reservePlan = async (_, tasks) => Object.fromEntries(tasks.map(task => [task.featureId, 'card-' + task.featureId]))
+  await f.coordinator.registerProject(binding)
+  const plan = await f.coordinator.proposeTaskPlan({ eventId: 'lesson-plan', projectId: binding.id, actorId: writer, revision: 1, scope,
+    tasks: ['export', 'verify'].map(key => ({ key, title: key, description: scope.description, phase: 'Build',
+      dependsOn: key === 'verify' ? ['export'] : [], acceptanceCriteria: scope.acceptanceCriteria })) })
+  await store.transaction(({state}) => {
+    const life = state.lifecycle ??= emptyLifecycle()
+    life.companyLessons = { export: {
+      id: 'export', slug: 'export', title: 'Export selected records', lesson: 'Preserve Unicode in exported records.',
+      outcome: 'Accents were lost.', domain: 'data', options: [], tradeoffs: [], projectCount: 1,
+      confidence: 'provisional', status: 'current', firstLearned: '2026-01-01', updatedAt: '2026-01-01T00:00:00Z'
+    } }
+  })
+  const view = await f.coordinator.workspace.view(binding.id, owner)
+  const suggestion = view.lessons.suggestions.find(item => item.featureId === plan.tasks[0].id)!
+  const input = { actorId: owner, digest: suggestion.digest, criterion: 'Accented names survive an export and reimport.' }
+  return { ...f, input, plan, taskId: suggestion.featureId, original: view.planStarts[0] }
+}
+
+it('binds lesson changes to the reviewed plan over authenticated HTTP and rejects a stale build', async () => {
+  const { coordinator, execution, statuses, taskId, plan, input, original } = await lessonPlan(new InMemoryWorkflowStore())
+  const token = 'fixture-lesson-' + 'x'.repeat(32)
+  const server = createCoordinatorService({ token, coordinator })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/projects/studio/tasks/${taskId}/lesson-check`
+  const send = (body: typeof input, auth = true) => fetch(url, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify(body)
+  })
+  try {
+    expect((await send(input, false)).status).toBe(401)
+    expect((await send({ ...input, actorId: writer })).status).toBe(403)
+    expect((await send({ ...input, digest: 'wrong' })).status).toBe(409)
+    const other = (await coordinator.workspace.view(binding.id, owner)).lessons.suggestions.find(item => item.featureId !== taskId)!
+    const results = await Promise.all([send(input), send(input)])
+    expect(results.map(response => response.status)).toEqual([200, 200])
+    const [receipt, retry] = await Promise.all(results.map(response => response.json()))
+    expect(receipt).toEqual(retry)
+    await expect(coordinator.addLessonCheck(binding.id, other.featureId, { ...input, digest: other.digest })).rejects.toMatchObject({ code: 'lesson_changed' })
+    await expect(coordinator.startReviewedPlan(binding.id, plan.id, owner, original.digest)).rejects.toMatchObject({ code: 'plan_changed' })
+    const revised = await coordinator.workspace.view(binding.id, owner)
+    expect(revised.planStarts[0].revision).toBe(2)
+    expect(revised.planStarts[0].tasks.find(t => t.id === taskId)?.acceptanceCriteria).toContain(input.criterion)
+    const submissions: Parameters<ExecutionAdapter['submit']>[0][] = []
+    execution.submit = async run => {
+      submissions.push(run)
+      statuses.set(run.id, { assignmentId: run.id, externalTaskId: run.projectCardId!, state: 'running' })
+      return { assignmentId: run.id, externalTaskId: run.projectCardId!, state: 'queued' }
+    }
+    await coordinator.startReviewedPlan(binding.id, plan.id, owner, revised.planStarts[0].digest)
+    expect((await coordinator.workspace.view(binding.id, owner)).lessons.suggestions).toEqual([])
+    expect((await coordinator.process()).failed).toBe(0)
+    expect(submissions).toHaveLength(1)
+    expect(submissions[0]).toMatchObject({ featureId: taskId, scopeHash: receipt.scopeHash, projectCardId: 'card-' + taskId,
+      scope: { acceptanceCriteria: [...scope.acceptanceCriteria, input.criterion] } })
+  } finally { await new Promise<void>(resolve => server.close(() => resolve())) }
+})
+
+it.skipIf(!database)('retains the exact lesson check and reconciles a lost response after PostgreSQL restart', async () => {
+  const namespace = 'lesson-check-' + randomUUID()
+  const store = new PostgresWorkflowStore(database!, namespace)
+  await store.migrate()
+  const { coordinator, taskId, input } = await lessonPlan(store)
+  const receipt = await coordinator.addLessonCheck(binding.id, taskId, input)
+  await store.close()
+  const restored = new PostgresWorkflowStore(database!, namespace)
+  await restored.migrate()
+  try {
+    const next = fixture(restored).coordinator
+    expect(await next.addLessonCheck(binding.id, taskId, input)).toEqual(receipt)
+    const view = await next.workspace.view(binding.id, owner)
+    expect(view.lessons.uses).toEqual([expect.objectContaining({ scopeHash: receipt.scopeHash, criterion: input.criterion })])
+    expect(view.planStarts[0].revision).toBe(2)
+  } finally { await restored.close() }
+})

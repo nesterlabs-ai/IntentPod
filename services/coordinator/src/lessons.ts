@@ -153,6 +153,14 @@ function publicLesson(lesson: CompanyLesson) {
   const { id, slug, title, lesson: text, domain, outcome, options, tradeoffs, confidence, status, supersededBy, replaces, projectCount, firstLearned, updatedAt } = lesson
   return { id, slug, title, lesson: text, domain, outcome, options, tradeoffs, confidence, status, ...(supersededBy ? { supersededBy } : {}), ...(replaces ? { replaces } : {}), projectCount, firstLearned, updatedAt }
 }
+
+/** The board and the company catalogue use the same bounded set of published lessons. */
+export function publishedLessons(life: LifecycleState | undefined) {
+  return Object.values(life?.companyLessons ?? {}).filter(item => item.status === 'current')
+    .sort((a, b) => b.projectCount - a.projectCount || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+    .slice(0, MAX_LESSONS)
+}
+
 /** A project shares lessons only after a scope approver turned sharing on. */
 const sharing = (life: LifecycleState | undefined, projectId: string) => own(life?.lessonSharing, projectId)?.enabled === true
 const denied = (error: unknown) => error instanceof DeliveryError && (error.status === 403 || error.status === 404)
@@ -383,8 +391,7 @@ export class CompanyLessons {
     }
     if (!readable.size) throw new DeliveryError('not_authorized', 'Company lessons need internal membership of a current project.', 403)
     const life = (await this.deps.store.read()).lifecycle ?? emptyLifecycle()
-    const lessons = Object.values(life.companyLessons ?? {}).filter((item) => item.status === 'current')
-      .sort((a, b) => b.projectCount - a.projectCount || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)).slice(0, MAX_LESSONS)
+    const lessons = publishedLessons(life)
     return {
       lessons: lessons.map((lesson) => ({ ...publicLesson(lesson),
         fromYourProjects: Object.keys(life.lessonProvenance?.[lesson.id] ?? {}).filter((id) => readable.has(id)).map((id) => ({ projectId: id, projectName: readable.get(id)! })) }))

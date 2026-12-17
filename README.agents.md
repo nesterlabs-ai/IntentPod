@@ -210,3 +210,12 @@ requires actor, event ID and exact scope hash. `GET
 delivered commit for that run, relative to its approved base, capped at 200 KB.
 The member HTTP boundary derives actors from the session and requires CSRF.
 Independent acceptance and release remain separate exact-revision decisions.
+
+For a scope approver, the workspace includes `lessons.suggestions` for eligible
+proposals. Present the published lesson, outcome and editable check before
+approval. Only on the approver's request, post `actorId`, the displayed `digest`
+and the edited `criterion` to `/v1/projects/:id/tasks/:taskId/lesson-check`.
+Retry a lost response with identical values. On a conflict, reload the workspace
+and review the new proposal. Adding a check revises the task and its plan.
+Obtain fresh approval before dispatch. Report verification only from
+`lessons.uses[].verified` for the current scope and delivered commit.

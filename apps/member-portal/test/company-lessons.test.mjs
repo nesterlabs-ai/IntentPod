@@ -7,7 +7,7 @@ import { startMemberServer } from '../server.mjs'
 import { MemberError } from '../store.mjs'
 import { renderLessons } from '../public/knowledge.js'
 
-const projects = ['intake-a', 'scanner-b'].map(id => ({ id, name: `Fixture ${id}`, board: { provider: 'pod', projectId: id, workspaceId: 'fixture' } }))
+const projects = ['intake-a', 'scanner-b'].map(id => ({ id, name: `Fixture ${id}`, approverIds: ['member:lead@example.test'], board: { provider: 'pod', projectId: id, workspaceId: 'fixture' } }))
 const content = { slug: 'pdf-table-extraction', title: 'Reading tables from PDF documents', lesson: 'Use a text-layer parser and reserve OCR for scanned pages.', domain: 'data', outcome: 'OCR misread table rows.', options: [{ name: 'Tesseract OCR', outcome: 'rejected', reason: 'Misread rows.' }], tradeoffs: ['Two extraction paths.'] }
 const lesson = { ...content, id: 'pdf-table-extraction', confidence: 'provisional', status: 'current', projectCount: 1, firstLearned: '2026-11-30', updatedAt: '2026-11-30T00:00:00Z' }
 
@@ -24,6 +24,7 @@ test('company lessons derive identity from the session, keep decisions with the 
       requireProject: async (member, id) => { const project = allowed(member).find(item => item.id === id); if (!project) throw new MemberError('project_access_denied', 'You do not currently have access to this project.', 403); return project },
       coordinator: async (path, body, { authorize } = {}) => {
         await authorize?.(); calls.push({ path, body })
+        if (path.endsWith('/lesson-check')) return { revision: 2 }
         if (path.startsWith('/v1/projects/intake-a/lessons')) return { projectId: 'intake-a', canPublish: true, drafts: [], published: [] }
         if (path === '/v1/company-lessons') { revokeDuringRead?.(); return { lessons: [{ ...lesson, fromYourProjects: [{ projectId: 'intake-a', projectName: 'Fixture intake-a' }] }] } }
         if (path.startsWith('/v1/lesson-drafts/')) return { id: 'draft-1', projectId: 'intake-a', state: body.action === 'publish' ? 'published' : 'rejected' }
@@ -45,6 +46,13 @@ test('company lessons derive identity from the session, keep decisions with the 
     return { post, get }
   }
   const lead = await signIn('lead@example.test', ['intake-a', 'scanner-b']), outsider = await signIn('outsider@example.test', ['scanner-b'])
+
+  const check = { digest: 'a'.repeat(64), criterion: 'Test the scanned invoice.\nCompare every row.' }
+  const route = '/projects/scanner-b/tasks/t1/lesson-check'
+  for (const criterion of ['  ', 'a'.repeat(4001), 'bad\0check']) assert.equal((await lead.post(route, { ...check, criterion })).status, 400)
+  assert.equal((await lead.post(route, { ...check, actorId: 'forged', projectId: 'intake-a', approve: true })).status, 200)
+  assert.deepEqual(calls.at(-1), { path: '/v1' + route, body: { ...check, actorId: 'member:lead@example.test' } })
+  assert.equal((await outsider.post(route, check)).status, 403)
 
   assert.equal((await lead.get('/projects/intake-a/lessons')).status, 200)
   assert.equal(calls.at(-1).path, '/v1/projects/intake-a/lessons?actorId=member%3Alead%40example.test')

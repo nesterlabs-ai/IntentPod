@@ -98,6 +98,24 @@ export function createMemberController({ request, onChange = () => {}, nonce = (
       return model
     },
     async refresh() { await refresh(); return loadFeatures() },
+    editLessonCheck(digest, criterion, skipped) {
+      const key = 'lesson:' + digest
+      model = { ...model, workspaceDrafts: { ...model.workspaceDrafts, [key]: { criterion, skipped } } }
+      if (skipped !== undefined) onChange(model)
+    },
+    async addLessonCheck(projectId, featureId, digest, criterion) {
+      requireProject('read')
+      const suggestion = model.workspace?.lessons?.suggestions.find(item => item.featureId === featureId && item.digest === digest)
+      if (model.selectedProjectId !== projectId || !suggestion) throw new Error('Refresh the board to review the current suggestion.')
+      this.editLessonCheck(digest, criterion)
+      await request('/projects/'+encodeURIComponent(projectId)+'/tasks/'+encodeURIComponent(featureId)+'/lesson-check',
+        { method:'POST', body:{ digest, criterion } })
+      if (model.selectedProjectId !== projectId) return
+      const drafts = { ...model.workspaceDrafts }
+      delete drafts['lesson:' + digest]
+      update({ workspaceDrafts: drafts })
+      await this.refresh()
+    },
     /** Lesson drafts and published lessons for the selected project. Unavailable lessons simply do not show. */
     async loadLessons() {
       const projectId=model.selectedProjectId
@@ -304,8 +322,9 @@ function renderTaskReview(model,task,titles,{expanded=false}={}) {
   const implementation = task.implementationPlan ?? (scope?.artifacts ?? []).filter(a => a.kind === 'plan')
   const criteria = task.acceptanceCriteria ?? scope?.acceptanceCriteria ?? []
   const access = task.access
+  const suggested = !expanded && model.workspace?.lessons?.suggestions.some(item=>item.featureId===task.id && item.scopeHash===task.scopeHash && !model.workspaceDrafts?.['lesson:'+item.digest]?.skipped)
 
-  return `<details class="review-task" ${expanded?'open':''}><summary>${h(titles.get(task.id) ?? task.title ?? task.id)}</summary><p>${h(task.description ?? scope?.description)}</p>${task.constraints?.length?`<h4>Constraints</h4><ul>${task.constraints.map(c=>`<li>${h(c)}</li>`).join('')}</ul>`:''}${task.repositoryRevision?`<p>Repository revision <code>${h(task.repositoryRevision)}</code></p>`:''}${[...design,...implementation].map(a => `<h4>${h(a.title)}</h4><p class="preserve-lines">${h(a.content)}</p>`).join('')}${criteria.length?`<h4>Acceptance checks</h4><ul>${criteria.map(c => `<li>${h(c)}</li>`).join('')}</ul>`:''}${task.dependsOn?.length?`<p>Depends on ${h(task.dependsOn.map(id => titles.get(id) ?? id).join(', '))}</p>`:''}${renderGrant(access)}${expanded?'':`<a href="#board/${encodeURIComponent(task.id)}">Open task details</a>`}</details>`
+  return `<details class="review-task" ${expanded?'open':''}><summary>${h(titles.get(task.id) ?? task.title ?? task.id)}${suggested?' · Suggested check':''}</summary><p>${h(task.description ?? scope?.description)}</p>${task.constraints?.length?`<h4>Constraints</h4><ul>${task.constraints.map(c=>`<li>${h(c)}</li>`).join('')}</ul>`:''}${task.repositoryRevision?`<p>Repository revision <code>${h(task.repositoryRevision)}</code></p>`:''}${[...design,...implementation].map(a => `<h4>${h(a.title)}</h4><p class="preserve-lines">${h(a.content)}</p>`).join('')}${criteria.length?`<h4>Acceptance checks</h4><ul>${criteria.map(c => `<li>${h(c)}</li>`).join('')}</ul>`:''}${task.dependsOn?.length?`<p>Depends on ${h(task.dependsOn.map(id => titles.get(id) ?? id).join(', '))}</p>`:''}${renderGrant(access)}${expanded?'':`<a href="#board/${encodeURIComponent(task.id)}">${suggested?'Review suggested check':'Open task details'}</a>`}</details>`
 }
 export function renderMemberHtml(model,requestedPage='overview'){
  const page=pageAvailable(model,requestedPage)?requestedPage:'overview'
@@ -527,6 +546,7 @@ async function initialize() {
     try{const link=JSON.parse(sessionStorage.getItem('intentpod-telegram-link')??'null');if(link&&link.expiresAt>Date.now()&&/^[a-f0-9]{40}$/.test(link.code)){if(!location.hash||telegramCode)history.replaceState(null,'',location.pathname+location.search+'#telegram-link');controller.update({telegramLinkCode:link.code})}else sessionStorage.removeItem('intentpod-telegram-link')}catch{}
     openRoute()
     document.addEventListener('input',event=>{
+      if(event.target.matches('[data-lesson-check] textarea')) controller.editLessonCheck(event.target.form.dataset.lessonCheck,event.target.value)
       if(event.target.dataset.draft) controller.editDraft(event.target.dataset.draft,event.target.value,false)
       if(event.target.matches('[data-task-filter]') && !event.isComposing){
         const {value,selectionStart,selectionEnd}=event.target
@@ -549,6 +569,17 @@ async function initialize() {
       if(event.target.matches('[data-workflow]')){event.preventDefault();const form=event.target,values=Object.fromEntries(new FormData(form));values.idFeature=form.dataset.feature;const fingerprint=JSON.stringify(values);if(form.dataset.fingerprint!==fingerprint){form.dataset.fingerprint=fingerprint;form.dataset.eventId=crypto.randomUUID()}void perform(async()=>{await submitWorkflow(form.dataset.workflow,values,controller.getState(),api,form.dataset.eventId);await controller.refresh()});return}
       if(event.target.matches('[data-team-operation]')){event.preventDefault();const form=event.target,values=Object.fromEntries(new FormData(form));values.featureIds=new FormData(form).getAll('featureIds');form.dataset.eventId??=crypto.randomUUID();void perform(async()=>{await submitTeamOperation(form.dataset.teamOperation,values,controller.getState(),api,form.dataset.eventId);await controller.refresh()});return}
       if(event.target.matches('[data-wiki-operation]')){event.preventDefault();const form=event.target,fields=Object.fromEntries(new FormData(form));void perform(async()=>{await submitWikiOperation(controller.getState(),form.dataset.wikiOperation,fields,api);await controller.refresh()});return}
+      if(event.target.matches('[data-lesson-check]')){
+        event.preventDefault()
+        const form=event.target,{project,feature,lessonCheck:digest}=form.dataset
+        const criterion=new FormData(form).get('criterion')
+        void perform(async()=>{
+          await controller.addLessonCheck(project,feature,digest,criterion)
+          if(controller.getState().selectedProjectId!==project)return
+          toast('Check added. Review the revised scope before starting work.')
+        })
+        return
+      }
       if(event.target.matches('[data-lesson-edit]')){event.preventDefault();const form=event.target,fields=Object.fromEntries(new FormData(form)),draft=controller.getState().lessons?.drafts?.find(item=>item.id===form.dataset.lessonEdit);if(!draft)return
         const content={...draft.content,title:String(fields.title??'').trim(),lesson:String(fields.lesson??'').trim(),outcome:String(fields.outcome??'').trim(),tradeoffs:String(fields.tradeoffs??'').split('\n').map(line=>line.trim()).filter(Boolean)}
         void perform(async()=>{await controller.decideLesson(draft.id,'publish',content);toast('Edited lesson published. Everyone at the company can now read it, without this project\'s name.')});return}
@@ -578,6 +609,15 @@ async function initialize() {
         controller.update({taskLayout:layout})
         try { localStorage.setItem('intentpod-task-layout',layout) } catch {}
         document.querySelector('[data-task-layout][aria-pressed="true"]')?.focus()
+        return
+      }
+      if(target.hasAttribute('data-skip-lesson')){
+        controller.editLessonCheck(target.form.dataset.lessonCheck,target.form.elements.criterion.value,true)
+        return
+      }
+      if(target.dataset.restoreLesson){
+        const digest=target.dataset.restoreLesson
+        controller.editLessonCheck(digest,controller.getState().workspaceDrafts['lesson:'+digest].criterion,false)
         return
       }
       if(target.dataset.taskTab){selectTaskTab(target);return}

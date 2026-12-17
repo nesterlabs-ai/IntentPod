@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { InMemoryWorkflowStore } from '@nester/workflow-store'
-import { type BoardAdapter, type BoardTask, type DecisionNote, type FeatureScope, type ProjectBinding } from '@nester/delivery'
+import { type Assignment, type BoardAdapter, type BoardTask, type DecisionNote, type FeatureScope, type ProjectBinding } from '@nester/delivery'
 import { DeliveryCoordinator } from '../src/engine.js'
 import { lessonRefusal, readLessonContent } from '../src/lessons.js'
 
@@ -41,8 +41,12 @@ async function scenario({ share = true } = {}) {
     compile: async () => [], select: async () => [],
     completeJson: async (_system: string, input: any) => { seen.push(input.record); for (const reply of replies) { const value = reply(input.record); if (value !== undefined) return value } return { lessons: [] } }
   }
+  const submitted: Assignment[] = []
   const c = new DeliveryCoordinator({ store, board, retryDelayMs: 0, memoryCompiler: compiler as never,
-    execution: { submit: async assignment => ({ assignmentId: assignment.id, externalTaskId: 'remote', state: 'queued' }), find: async () => null, status: async ({ assignmentId, externalTaskId }) => ({ assignmentId, externalTaskId, state: 'running' }), answer: async () => {}, control: async () => ({ state: 'cancelled' }) },
+    execution: { submit: async assignment => {
+      submitted.push(structuredClone(assignment))
+      return { assignmentId: assignment.id, externalTaskId: 'remote', state: 'queued' }
+    }, find: async () => null, status: async ({ assignmentId, externalTaskId }) => ({ assignmentId, externalTaskId, state: 'running' }), answer: async () => {}, control: async () => ({ state: 'cancelled' }) },
     communication: { send: async message => ({ id: message.id, channelId: message.channelId, externalMessageId: message.id }) } })
   await c.registerProject(A); await c.registerProject(B)
   if (share) for (const project of [A, B]) await c.lessons.setSharing(project.id, { actorId: 'owner', enabled: true })
@@ -53,7 +57,7 @@ async function scenario({ share = true } = {}) {
     await c.accept(work.id, { actorId: 'reviewer', scopeHash: work.currentScopeHash, evidence: { codeRevision: revision, environment: 'test', criteria: [{ criterion: scope(title).acceptanceCriteria[0], passed: true, evidence: 'Totals matched on the fixture invoices.' }], summary: 'Totals matched on the fixture invoices.' } })
     return { work, assignment }
   }
-  return { c, store, replies, seen, deliver }
+  return { c, store, replies, seen, deliver, members, submitted }
 }
 
 describe('company lessons from delivery changes', () => {
@@ -199,5 +203,105 @@ describe('lesson checks', () => {
     expect(readLessonContent({ ...pdfLesson, options: [{ name: 'x', outcome: 'approved', reason: 'y' }] })).toBeUndefined()
     expect(readLessonContent({ ...pdfLesson, slug: 'Not A Slug' })).toBeUndefined()
     expect(readLessonContent({ ...pdfLesson, publish: true })).not.toHaveProperty('publish')
+  })
+})
+
+async function crossProjectProposal() {
+  const f = await scenario()
+  f.replies.push(record => record.includes('Tesseract') ? { lessons: [pdfLesson] } : undefined)
+  await f.deliver(A, 'Import supplier invoices', 'c'.repeat(40), decisions)
+  await f.c.process()
+  const [draft] = (await f.c.lessons.forProject(A.id, leadA)).drafts
+  const task = await f.c.propose({ projectId: B.id, eventId: 'second-project', scope: scope('Read expense tables') })
+  await f.c.process()
+  const view = (actorId = 'owner') => f.c.workspace.view(B.id, actorId)
+  expect((await view()).lessons.suggestions).toEqual([])
+  await f.c.lessons.decide(draft.id, { actorId: leadA, action: 'publish' })
+  const before = await view()
+  const [suggestion] = before.lessons.suggestions
+  expect(suggestion).toMatchObject({ featureId: task.id, title: pdfLesson.title, outcome: pdfLesson.outcome, projectCount: 1 })
+  for (const hidden of [A.id, A.name, 'Import supplier invoices', leadA, 'episode', draft.id])
+    expect(JSON.stringify(suggestion)).not.toContain(hidden)
+  const criterion = 'Both scanned and digital PDF fixtures preserve every table row and its amount.'
+  const input = { actorId: 'owner', digest: suggestion.digest, criterion }
+  return { ...f, task, view, before, input, criterion }
+}
+
+describe('using a published lesson on a second project', () => {
+  it('adds a proposed check exactly once and requires independent evidence for the approved revision', async () => {
+    const { c, task, view, before, input, criterion, submitted } = await crossProjectProposal()
+    const add = () => c.addLessonCheck(B.id, task.id, input)
+    const revised = await add()
+    expect(await add()).toEqual(revised)
+    expect(revised.revision).toBe(2)
+    expect(await c.getFeature(task.id)).toMatchObject({ state: 'awaiting_approval', approvals: [], assignmentIds: [] })
+    await expect(c.startReviewedTask(task.id, 'owner', before.taskStarts[0].digest)).rejects.toMatchObject({ code: 'task_changed' })
+    await expect(c.addLessonCheck(B.id, task.id, { ...input, criterion: 'A different check' })).rejects.toMatchObject({ code: 'lesson_changed' })
+    const after = await view()
+    expect(after.lessons.suggestions).toEqual([])
+    expect(after.lessons.uses[0]).toMatchObject({ criterion, scopeHash: revised.scopeHash, lessonId: pdfLesson.slug })
+    expect(submitted.some(item => item.projectId === B.id)).toBe(false)
+    await c.startReviewedTask(task.id, 'owner', after.taskStarts[0].digest)
+    await c.process()
+    const runs = submitted.filter(item => item.projectId === B.id)
+    expect(runs).toHaveLength(1)
+    const [assignment] = runs
+    expect(assignment).toMatchObject({ profile: 'sarah', scopeHash: revised.scopeHash, featureId: task.id })
+    const original = scope('Read expense tables').acceptanceCriteria[0]
+    expect(assignment.scope.acceptanceCriteria).toEqual([original, criterion])
+    expect(JSON.stringify(assignment)).not.toContain(pdfLesson.outcome)
+    const codeRevision = 'd'.repeat(40)
+    await c.recordResult(task.id, { eventId: 'second-result', result: {
+      assignmentId: assignment.id, codeRevision, environment: 'test', checks: [{ name: 'totals', passed: true, evidence: 'Matched' }],
+      artifactUrls: [], limitations: [], implementerId: 'sarah'
+    } })
+    const evidence = { codeRevision, environment: 'test', criteria: [{ criterion: original, passed: true, evidence: 'Matched totals.' }], summary: 'Reviewed' }
+    const accept = () => c.accept(task.id, { actorId: 'reviewer', scopeHash: revised.scopeHash, evidence })
+    await expect(accept()).rejects.toMatchObject({ code: 'acceptance_incomplete' })
+    expect((await view()).lessons.uses[0].verified).toBeUndefined()
+    evidence.criteria.push({ criterion, passed: true, evidence: 'Compared all 12 rows in both fixtures.' })
+    await expect(c.accept(task.id, { actorId: 'reviewer', scopeHash: revised.scopeHash,
+      evidence: { ...evidence, codeRevision: 'e'.repeat(40) } })).rejects.toMatchObject({ code: 'revision_mismatch' })
+    await accept()
+    expect((await view('reviewer')).lessons.uses[0].verified).toEqual({ actorId: 'reviewer', codeRevision, evidence: evidence.criteria[1].evidence })
+    await c.lifecycle.changeImpact({ eventId: 'reopen', projectId: B.id, actorId: 'owner', changedIds: [task.id], reason: 'New requirements' })
+    expect((await view()).lessons.uses[0].verified).toBeUndefined()
+  })
+
+  it('keeps skipped suggestions out of execution and refuses a late edit after authorization', async () => {
+    const { c, task, before, input, view, submitted } = await crossProjectProposal()
+    await c.startReviewedTask(task.id, 'owner', before.taskStarts[0].digest)
+    await expect(c.addLessonCheck(B.id, task.id, input)).rejects.toMatchObject({ code: 'lesson_changed' })
+    await c.process()
+    const [run] = submitted.filter(item => item.projectId === B.id)
+    expect(run.scope.acceptanceCriteria).toEqual(scope('Read expense tables').acceptanceCriteria)
+    expect((await view()).lessons).toEqual({ suggestions: [], uses: [] })
+  })
+
+  it('rejects duplicate checks and invalidates the suggestion when publication changes', async () => {
+    const { c, store, task, view, input } = await crossProjectProposal()
+    await expect(c.addLessonCheck(A.id, task.id, input)).rejects.toMatchObject({ code: 'feature_not_found' })
+    await expect(c.addLessonCheck(B.id, task.id, { ...input, criterion: task.scopes[0].scope.acceptanceCriteria[0] }))
+      .rejects.toMatchObject({ code: 'duplicate_check' })
+    await store.transaction(({ state }) => { state.lifecycle!.companyLessons![pdfLesson.slug].confidence = 'contested' })
+    expect((await view()).lessons.suggestions).toEqual([])
+    await expect(c.addLessonCheck(B.id, task.id, input)).rejects.toMatchObject({ code: 'lesson_changed' })
+    expect((await c.getFeature(task.id)).scopes).toHaveLength(1)
+  })
+
+  it('excludes unrelated work, non-approvers, revoked members and withdrawn lessons', async () => {
+    const { c, task, view, input, members } = await crossProjectProposal()
+    await c.propose({ projectId: B.id, eventId: 'unrelated', scope: { ...scope('Update colors'), description: 'Style the navigation', acceptanceCriteria: ['Navigation follows the mockup.'] } })
+    await c.process()
+    expect((await view()).lessons.suggestions.map(item => item.featureId)).toEqual([task.id])
+    expect((await view(onlyB)).lessons.suggestions).toEqual([])
+    await expect(c.addLessonCheck(B.id, task.id, { ...input, actorId: onlyB })).rejects.toMatchObject({ status: 403 })
+    members.get(B.id)!.delete('owner')
+    await expect(c.addLessonCheck(B.id, task.id, input)).rejects.toMatchObject({ status: 403 })
+    members.get(B.id)!.add('owner')
+    await c.lessons.setSharing(A.id, { actorId: 'owner', enabled: false })
+    expect((await view()).lessons.suggestions).toEqual([])
+    await expect(c.addLessonCheck(B.id, task.id, input)).rejects.toMatchObject({ code: 'lesson_changed' })
+    expect((await c.getFeature(task.id)).scopes).toHaveLength(1)
   })
 })

@@ -77,6 +77,8 @@ export interface LessonContribution { projectId: string; draftIds: string[]; epi
  */
 export interface LessonSharing { enabled: boolean; setBy: string; setAt: string }
 export interface LifecycleState {
+  /** Private to the adopting project. Verification comes from current independent acceptance. */
+  lessonUses?: Record<string, { lessonId: string; lessonRevision: string; scopeHash: string; criterion: string; actorId: string; addedAt: string }>
   changeEpisodes?:Record<string,ChangeEpisode>; lessonDrafts?:Record<string,LessonDraft>
   companyLessons?:Record<string,CompanyLesson>; lessonProvenance?:Record<string,Record<string,LessonContribution>>
   lessonSharing?:Record<string,LessonSharing>

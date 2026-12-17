@@ -64,9 +64,13 @@ jobs, graph views and curation use the coordinator and PostgreSQL.
   (checked again) or rejects drafts in the portal, and can withdraw support.
   Lessons are reconciled across projects (provisional, proven, superseded); the
   portal shows this as the number of projects that reported a lesson.
-  Lessons are not yet given to Sarah, used in brief drafting or prior-work
-  search, merged with the knowledge-base spine, or derived from git history and
-  external tickets. Code rewrites of earlier accepted work are not detected yet.
+  Before approval, the board suggests one relevant published lesson per eligible
+  task using local word matching. A scope approver can add an edited check to
+  the proposal. Sarah receives that check on approval. The board shows the
+  independent evidence recorded for the current scope and delivered commit.
+  Free-form brief drafting and prior-work search do not yet use delivery lessons.
+  They remain separate from the knowledge-base spine. Git history, rewrites and
+  external tickets are not mined for lessons.
   Live model drafting is covered by recorded-response tests only.
 - Claude through an Anthropic API key is covered by recorded-response tests only.
   Live Claude inference for NesterAI and for Sarah through Hermes has not been
